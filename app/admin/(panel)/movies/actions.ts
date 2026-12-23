@@ -165,6 +165,11 @@ function rowErrors(prefix: string, i: number, error: z.ZodError, into: Record<st
 
 const isUuid = (v: string | undefined) => Boolean(v && z.uuid().safeParse(v).success);
 
+// Natural keys of child rows (the credits one matches the movie_credits_unique index).
+const creditKey = (r: Record<string, unknown>) => `${r.person_id}|${r.role}|${r.character_name ?? ""}`;
+const availabilityKey = (r: Record<string, unknown>) => `${r.platform_id ?? ""}|${r.type}|${r.region}`;
+const movieSourceKey = (r: Record<string, unknown>) => `${r.source_id}|${r.field}|${r.claim}`;
+
 async function settings(supabase: Supabase) {
   const { data } = await supabase.from("site_settings").select("embed_allowlist").maybeSingle();
   return { allowlist: (data?.embed_allowlist as string[] | undefined) ?? [] };
@@ -238,7 +243,13 @@ export async function saveMovie(_prev: FormState, formData: FormData): Promise<F
     if (!raw.person_id && !raw.id && !raw.character_name) return; // empty new row
     const r = creditSchema.safeParse({ person_id: "", role: "", character_name: "", billing_order: "", ...raw });
     if (!r.success) return rowErrors("credits", i, r.error, errors);
-    credits.push({ ...r.data, id: isUuid(r.data.id) ? r.data.id! : null, character_name: r.data.role === "actor" ? r.data.character_name : null });
+    const credit = { ...r.data, id: isUuid(r.data.id) ? r.data.id! : null, character_name: r.data.role === "actor" ? r.data.character_name : null };
+    // Checked here, before anything is saved (the database would refuse it later).
+    if (credits.some((c) => creditKey(c) === creditKey(credit))) {
+      errors[`credits[${i}].person_id`] = "This person is already listed with the same role and character";
+      return;
+    }
+    credits.push(credit);
   });
 
   // ---- Availability ----------------------------------------------------------
@@ -384,9 +395,29 @@ export async function saveMovie(_prev: FormState, formData: FormData): Promise<F
     if (!updated) return { status: "error", message: "This movie no longer exists, or you can't edit it.", at };
   }
 
+  // Public refresh: the new and the old path when the slug changed.
+  const wasLive = current?.status === "published";
+  const refreshPublic = async () => {
+    const paths = [publicPath("movies", slug)];
+    if (current && current.slug !== slug) paths.push(publicPath("movies", current.slug));
+    await queueRevalidate(supabase, [...paths, "/", "/sitemap.xml"]);
+  };
+
   const childError = await saveChildren(supabase, movieId, credits, availability, sourceRows.rows, me.role === "admin");
   if (childError) {
-    if (!id) redirect(`/admin/movies/${movieId}?saved=partial`);
+    if (wasLive) await refreshPublic(); // the live page's main fields did change
+    revalidatePath("/admin/movies");
+    if (!id) {
+      // Keep the editor (and every typed row) on screen; the next save edits this movie.
+      return {
+        status: "error",
+        message: `The movie was saved as a draft, but: ${childError} Fix it and save again.`,
+        savedId: movieId,
+        link: { href: `/admin/movies/${movieId}`, label: "Open the saved movie" },
+        at,
+      };
+    }
+    revalidatePath(`/admin/movies/${movieId}`);
     return { status: "error", message: `The main fields were saved, but: ${childError}`, at };
   }
 
@@ -397,19 +428,19 @@ export async function saveMovie(_prev: FormState, formData: FormData): Promise<F
 
   if (current && next.status !== current.status) {
     const { error } = await supabase.from("movies").update({ status: next.status }).eq("id", movieId);
-    if (error) return { status: "error", message: `Saved, but the status didn't change: ${userMessage(error)}`, at };
+    if (error) {
+      if (wasLive) await refreshPublic();
+      return { status: "error", message: `Saved, but the status didn't change: ${userMessage(error)}`, at };
+    }
   }
 
-  const wasLive = current?.status === "published";
   const isLive = next.status === "published";
-  if (wasLive || isLive) {
-    const paths = [publicPath("movies", slug)];
-    if (current && current.slug !== slug) paths.push(publicPath("movies", current.slug));
-    await queueRevalidate(supabase, [...paths, "/", "/sitemap.xml"]);
-  }
+  if (wasLive || isLive) await refreshPublic();
 
   revalidatePath("/admin/movies");
   revalidatePath(`/admin/movies/${movieId}`);
+  // Saved from the New movie page after an earlier partial save: move to its edit page.
+  if (formData.get("was_new") === "1" && intent !== "preview") redirect(`/admin/movies/${movieId}?saved=1`);
 
   if (intent === "preview") {
     const url = await createPreviewLink(supabase, "movie", movieId, publicPath("movies", slug));
@@ -427,10 +458,10 @@ async function saveChildren(
   sources: ReturnType<typeof parseSourceRows>["rows"],
   isAdmin: boolean,
 ): Promise<string | null> {
-  const c = await syncChildren(supabase, "movie_credits", "movie_id", movieId, credits);
+  const c = await syncChildren(supabase, "movie_credits", "movie_id", movieId, credits, { matchKey: creditKey });
   if (c.error) return c.error === "DUPLICATE" ? "the same person is listed twice with the same role and character." : "the cast and crew couldn't be saved.";
 
-  const a = await syncChildren(supabase, "availability", "movie_id", movieId, availability, { canDelete: isAdmin });
+  const a = await syncChildren(supabase, "availability", "movie_id", movieId, availability, { canDelete: isAdmin, matchKey: availabilityKey });
   if (a.error) {
     if (a.error === "CANT_DELETE") return "only admins can remove saved Where to watch rows. Untick Live instead.";
     return "the Where to watch rows couldn't be saved.";
@@ -448,6 +479,7 @@ async function saveChildren(
     "movie_id",
     movieId,
     sources.map((r, position) => ({ id: r.id, source_id: ids.get(r.url)!, field: r.field!, claim: r.claim, checked_on: r.checked_on, position })),
+    { matchKey: movieSourceKey },
   );
   if (s.error) return "the sources couldn't be saved.";
   return null;
@@ -462,7 +494,8 @@ export async function deleteMovie(_prev: FormState, formData: FormData): Promise
   const { data: movie } = await supabase.from("movies").select("slug, status").eq("id", id).maybeSingle();
   if (!movie) return { status: "error", message: "This movie no longer exists." };
   if (String(formData.get("confirm_text") ?? "").trim() !== movie.slug) return { status: "error", message: "Type the slug exactly to confirm." };
-  const { count } = await supabase.from("post_movies").select("id", { count: "exact", head: true }).eq("movie_id", id);
+  const { count, error: countError } = await supabase.from("post_movies").select("id", { count: "exact", head: true }).eq("movie_id", id);
+  if (countError) return { status: "error", message: `Couldn't check for linked posts: ${userMessage(countError)}` };
   if ((count ?? 0) > 0) return { status: "error", message: `${count} post(s) link this movie. Unlink them first, or archive the movie.` };
   const { data: gone, error } = await supabase.from("movies").delete().eq("id", id).select("id").maybeSingle();
   if (error) {

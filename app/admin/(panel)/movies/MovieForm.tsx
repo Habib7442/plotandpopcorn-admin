@@ -109,10 +109,15 @@ export function MovieForm({
   const live = initial.status === "published";
   const [kind, setKind] = useState(initial.kind);
   const [title, setTitle] = useState("");
+  // A new movie saved with a child-row error keeps its id for every later save.
+  const [savedId, setSavedId] = useState<string | undefined>(undefined);
+  if (state.savedId && state.savedId !== savedId) setSavedId(state.savedId);
+  const movieId = initial.id ?? savedId;
 
   return (
     <form onSubmit={onSubmit} onKeyDown={onKeyDown} className="space-y-6" noValidate>
-      {initial.id && <input type="hidden" name="id" value={initial.id} />}
+      {movieId && <input type="hidden" name="id" value={movieId} />}
+      {!initial.id && savedId && <input type="hidden" name="was_new" value="1" />}
       <EditorBanner state={state} labels={labelsWithRows(LABELS)} />
 
       <Section id="basics" title="1. Basics">

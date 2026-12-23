@@ -1,8 +1,8 @@
 // Database errors that are meant for people start with a code and a colon
-// (PRD 16): PUBLISH_BLOCKED:, LAST_ADMIN:, FORBIDDEN:. Show the text after the
+// (PRD 16): PUBLISH_BLOCKED:, LAST_ADMIN:, FORBIDDEN:, REDIRECT_CHAIN:. Show the text after the
 // colon; anything else gets a generic message and is logged on the server.
 
-const USER_FACING = ["PUBLISH_BLOCKED", "LAST_ADMIN", "FORBIDDEN"];
+const USER_FACING = ["PUBLISH_BLOCKED", "LAST_ADMIN", "FORBIDDEN", "REDIRECT_CHAIN"];
 
 export function userMessage(error: unknown, fallback = "Something went wrong. Try again, or ask Habib to check the logs."): string {
   const message =

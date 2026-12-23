@@ -153,7 +153,9 @@ export async function savePerson(_prev: FormState, formData: FormData): Promise<
 
   const wasLive = current?.status === "published";
   const isLive = next.status === "published";
-  if (wasLive || isLive) {
+  // Archive refreshes even when already archived, so pressing it again retries
+  // a refresh whose queueing failed the first time.
+  if (wasLive || isLive || intent === "archive") {
     const paths = [publicPath("people", slug)];
     if (current && current.slug !== slug) paths.push(publicPath("people", current.slug));
     await queueRevalidate(supabase, [...paths, "/sitemap.xml"]);
@@ -195,7 +197,8 @@ export async function deletePerson(_prev: FormState, formData: FormData): Promis
     return { status: "error", message: userMessage(error) };
   }
   if (!gone) return { status: "error", message: "This person no longer exists, or you can't delete it." };
-  if (person.status === "published") await queueRevalidate(supabase, [publicPath("people", person.slug), "/sitemap.xml"]);
+  // Archived pages were public once (410 now); refresh those too.
+  if (person.status === "published" || person.status === "archived") await queueRevalidate(supabase, [publicPath("people", person.slug), "/sitemap.xml"]);
   revalidatePath("/admin/people");
   redirect("/admin/people?deleted=1");
 }

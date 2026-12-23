@@ -195,6 +195,16 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
   }
 
   // ---- Publish checklist (PRD 12.3) ------------------------------------------
+  // Saving a scheduled post changes what goes live later, so its hard checks
+  // run too (the database gate has no word count, and it only runs at publish).
+  if (intent === "save" && current?.status === "scheduled") {
+    const checks = await postChecks(supabase, { id, slug, data, category, requireVisual: ctx.requireVisual, allowlist: ctx.allowlist, movieIds, sources: sources.rows, publishAt: null, which: "publish" });
+    const failed = hardFailures(checks);
+    if (failed.length) {
+      return { status: "error", message: `This post is scheduled, so it must still pass the publish checks: ${failed.map((c) => c.text).join(" ")} Fix them, or Unpublish it first.`, at };
+    }
+  }
+
   const which = checklistFor(intent);
   if (which) {
     const checks = await postChecks(supabase, {
@@ -245,6 +255,14 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
   if (intent === "ready") row.ready_for_review = true;
   if (intent === "update" && (data.material_update || data.is_correction)) row.updated_at_public = new Date().toISOString();
 
+  // Public refresh: the new and the old path when the slug changed.
+  const wasLive = current?.status === "published";
+  const refreshPublic = async () => {
+    const paths = [publicPath("posts", slug), "/", "/sitemap.xml", "/news-sitemap.xml"];
+    if (current && current.slug !== slug) paths.push(publicPath("posts", current.slug));
+    await queueRevalidate(supabase, paths);
+  };
+
   // ---- Save: fields first (status unchanged), child rows, then status ---------
   // Unpublish and Archive take the post off the site first, so an edit that
   // wouldn't pass the publish gate can't block taking it down.
@@ -254,6 +272,7 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
     if (current!.status === "scheduled") patch.publish_at = null;
     const { error } = await supabase.from("posts").update(patch).eq("id", id);
     if (error) return { status: "error", message: userMessage(error), at };
+    if (wasLive) await refreshPublic(); // it is off the site now, whatever happens next
   }
 
   let postId = id;
@@ -265,16 +284,27 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
     }
     postId = created.id as string;
   } else {
-    const { data: updated, error } = await supabase.from("posts").update(row).eq("id", postId).select("id").maybeSingle();
+    // Only if the status is still what this save was checked against: a save
+    // (or autosave) begun on a draft must not overwrite a post published since.
+    const expected = takeDown ? next.status : current!.status;
+    const { data: updated, error } = await supabase.from("posts").update(row).eq("id", postId).eq("status", expected).select("id").maybeSingle();
     if (error) {
       if (error.code === "23505") return { status: "error", message: "Please fix the errors below.", fieldErrors: { slug: "Another post already uses this slug" }, at };
       return { status: "error", message: userMessage(error), at };
     }
-    if (!updated) return { status: "error", message: "This post no longer exists, or you can't edit it.", at };
+    if (!updated) {
+      const { data: still } = await supabase.from("posts").select("status").eq("id", postId).maybeSingle();
+      if (still && still.status !== expected) {
+        const text = `Not saved: this post is now ${still.status} (someone changed it). Reload the page to see the latest version.`;
+        return autosave ? { status: "idle", note: text, at } : { status: "error", message: text, at };
+      }
+      return { status: "error", message: "This post no longer exists, or you can't edit it.", at };
+    }
   }
 
   const childError = await saveChildren(supabase, postId, movieIds, personIds, sources.rows);
   if (childError) {
+    if (wasLive && !takeDown) await refreshPublic(); // the live page's main fields did change
     if (!id) redirect(`/admin/posts/${postId}?saved=partial`);
     return { status: "error", message: `The main fields were saved, but: ${childError}`, at };
   }
@@ -289,7 +319,10 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
     if (next.status === "scheduled") patch.publish_at = publishAt;
     if (next.status === "draft" && current.status === "scheduled") patch.publish_at = null;
     const { error } = await supabase.from("posts").update(patch).eq("id", postId);
-    if (error) return { status: "error", message: `Saved, but not ${next.status}: ${userMessage(error)}`, at };
+    if (error) {
+      if (wasLive) await refreshPublic();
+      return { status: "error", message: `Saved, but not ${next.status}: ${userMessage(error)}`, at };
+    }
   }
 
   if (intent === "update" && data.is_correction) {
@@ -297,13 +330,8 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
     if (error) return { status: "error", message: `The update is live, but the correction note wasn't saved: ${userMessage(error)}`, at };
   }
 
-  const wasLive = current?.status === "published";
   const isLive = next.status === "published";
-  if (wasLive || isLive) {
-    const paths = [publicPath("posts", slug), "/", "/sitemap.xml", "/news-sitemap.xml"];
-    if (current && current.slug !== slug) paths.push(publicPath("posts", current.slug));
-    await queueRevalidate(supabase, paths);
-  }
+  if ((wasLive && !takeDown) || isLive) await refreshPublic();
 
   revalidatePath("/admin/posts");
   revalidatePath(`/admin/posts/${postId}`);
@@ -338,6 +366,7 @@ async function saveChildren(supabase: Supabase, postId: string, movieIds: string
     "post_id",
     postId,
     sources.map((r, position) => ({ id: r.id, source_id: ids.get(r.url)!, claim: r.claim, checked_on: r.checked_on, position })),
+    { matchKey: (r) => `${r.source_id}|${r.claim}` }, // the unique (post_id, source_id, claim)
   );
   if (s.error) {
     if (s.error === "DUPLICATE") return "the same source and claim are listed twice.";

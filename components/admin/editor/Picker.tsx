@@ -50,13 +50,27 @@ export function Picker({
   const [results, setResults] = useState<PickerItem[] | null>(null);
   const [searching, startSearch] = useTransition();
   const [editing, setEditing] = useState(!value);
-  const last = useRef("");
+  const [failed, setFailed] = useState(false);
+  // Each search gets a number; typing, choosing, removing or cancelling bumps
+  // it, so an older (or abandoned) search can't show results or pick an item.
+  const generation = useRef(0);
+  const invalidate = () => {
+    generation.current += 1;
+  };
 
   function run(query: string, pickExact: boolean) {
-    last.current = query;
+    const gen = ++generation.current;
+    setFailed(false);
     startSearch(async () => {
-      const items = await search(query);
-      if (last.current !== query) return;
+      let items: PickerItem[];
+      try {
+        items = await search(query);
+      } catch {
+        // A failed lookup must not reach the error boundary and replace the editor.
+        if (gen === generation.current) setFailed(true);
+        return;
+      }
+      if (gen !== generation.current) return;
       const exact = pickExact ? items.find((i) => i.slug && i.slug === query.trim().toLowerCase()) : undefined;
       if (exact) {
         choose(exact);
@@ -76,6 +90,7 @@ export function Picker({
   }, [q, editing, autoSearch]);
 
   function choose(item: PickerItem) {
+    invalidate();
     onSelect(item);
     setResults(null);
     setQ("");
@@ -120,6 +135,7 @@ export function Picker({
               variant="ghost"
               className="h-8 px-3"
               onClick={() => {
+                invalidate();
                 onSelect(null);
                 setEditing(true);
               }}
@@ -151,6 +167,8 @@ export function Picker({
               aria-controls={resultsId}
               aria-describedby={hint ? `${inputId}-hint` : undefined}
               onChange={(e) => {
+                invalidate();
+                setFailed(false);
                 setQ(e.target.value);
                 if (!e.target.value.trim()) setResults(null);
               }}
@@ -167,7 +185,12 @@ export function Picker({
               Search
             </Button>
             {selected && editing && !showSearchWhenSelected && (
-              <Button type="button" variant="ghost" className="h-9 px-3" onClick={() => setEditing(false)}>
+              <Button type="button" variant="ghost" className="h-9 px-3" onClick={() => {
+                  invalidate();
+                  setResults(null);
+                  setEditing(false);
+                }}
+              >
                 Cancel
               </Button>
             )}
@@ -181,6 +204,7 @@ export function Picker({
 
           <div id={resultsId} aria-live="polite" className="mt-2">
             {searching && <p className="text-xs text-muted-foreground">Searching…</p>}
+            {!searching && failed && <p className="text-sm text-destructive">The search didn&apos;t work. Check your connection and press Search again.</p>}
             {!searching && results && results.length === 0 && <p className="text-sm text-muted-foreground">{emptyText}</p>}
             {results && results.length > 0 && (
               <ul aria-label={`Results for ${label}`} className="divide-y rounded-lg border">

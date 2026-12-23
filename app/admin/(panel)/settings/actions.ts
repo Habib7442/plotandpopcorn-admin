@@ -125,7 +125,9 @@ export async function deleteCategory(_prev: FormState, formData: FormData): Prom
   const id = String(formData.get("id") ?? "");
   if (!z.uuid().safeParse(id).success) return { status: "error", message: "Unknown category." };
   const supabase = await createClient();
-  const { count } = await supabase.from("posts").select("id", { count: "exact", head: true }).eq("category_id", id);
+  // Also refused by the database (posts.category_id is ON DELETE RESTRICT, 23503 below).
+  const { count, error: countError } = await supabase.from("posts").select("id", { count: "exact", head: true }).eq("category_id", id);
+  if (countError) return { status: "error", message: `Couldn't check which posts use this category: ${userMessage(countError)}` };
   if ((count ?? 0) > 0) return { status: "error", message: `${count} post(s) use this category. Move them to another category first.` };
   const { data: gone, error } = await supabase.from("categories").delete().eq("id", id).select("id").maybeSingle();
   if (error) return { status: "error", message: error.code === "23503" ? "Posts now use this category." : userMessage(error) };
@@ -193,7 +195,9 @@ export async function deletePlatform(_prev: FormState, formData: FormData): Prom
   const id = String(formData.get("id") ?? "");
   if (!z.uuid().safeParse(id).success) return { status: "error", message: "Unknown platform." };
   const supabase = await createClient();
-  const { count } = await supabase.from("availability").select("id", { count: "exact", head: true }).eq("platform_id", id);
+  // Also refused by the database (availability.platform_id is ON DELETE RESTRICT, 23503 below).
+  const { count, error: countError } = await supabase.from("availability").select("id", { count: "exact", head: true }).eq("platform_id", id);
+  if (countError) return { status: "error", message: `Couldn't check which rows use this platform: ${userMessage(countError)}` };
   if ((count ?? 0) > 0) return { status: "error", message: `${count} where-to-watch row(s) use this platform. Untick Active instead.` };
   const { data: gone, error } = await supabase.from("platforms").delete().eq("id", id).select("id").maybeSingle();
   if (error) return { status: "error", message: error.code === "23503" ? "Something still uses this platform. Untick Active instead." : userMessage(error) };

@@ -150,11 +150,31 @@ export async function syncChildren(
   parentColumn: string,
   parentId: string,
   rows: (Record<string, unknown> & { id: string | null })[],
-  options: { canDelete?: boolean } = {},
+  options: { canDelete?: boolean; matchKey?: (row: Record<string, unknown>) => string } = {},
 ): Promise<{ error: string | null }> {
-  const { data: current, error: readError } = await supabase.from(table).select("id").eq(parentColumn, parentId);
+  const { data: current, error: readError } = await supabase.from(table).select("*").eq(parentColumn, parentId);
   if (readError) return { error: readError.message };
   const currentIds = new Set((current ?? []).map((r) => r.id as string));
+
+  // A row without a known id (the form still shows a row added before the last
+  // save, or a retry after a partial save) takes the id of a saved row with the
+  // same natural key, so it is updated instead of inserted twice or deleted.
+  if (options.matchKey) {
+    const claimed = new Set(rows.map((r) => r.id).filter((id): id is string => Boolean(id && currentIds.has(id))));
+    const free = new Map<string, string>();
+    for (const r of current ?? []) {
+      const key = options.matchKey(r);
+      if (!claimed.has(r.id as string) && !free.has(key)) free.set(key, r.id as string);
+    }
+    rows = rows.map((r) => {
+      if (r.id && currentIds.has(r.id)) return r;
+      const key = options.matchKey!(r);
+      const id = free.get(key);
+      if (!id) return r;
+      free.delete(key);
+      return { ...r, id };
+    });
+  }
 
   const keep = rows.filter((r) => r.id && currentIds.has(r.id));
   const add = rows.filter((r) => !r.id || !currentIds.has(r.id));

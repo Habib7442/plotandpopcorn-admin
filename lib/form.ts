@@ -19,6 +19,8 @@ export type FormState = {
   previewUrl?: string;
   /** Quiet text for the action bar (autosave: "Saved at 14:32"). */
   note?: string;
+  /** Editors: id of a new item that was saved although the save reported an error; the next save edits it. */
+  savedId?: string;
   /** Changes on every result, so effects can react to a repeated result. */
   at?: number;
 };
