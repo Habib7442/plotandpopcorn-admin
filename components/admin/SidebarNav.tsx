@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV } from "@/lib/nav";
+import { BUILT_PHASE, NAV } from "@/lib/nav";
 
 export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
@@ -37,7 +37,7 @@ export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
                     >
                       <Icon className="size-4 shrink-0 opacity-80 group-aria-[current=page]:opacity-100" aria-hidden="true" />
                       <span className="flex-1 truncate">{item.label}</span>
-                      {item.phase > 0 && (
+                      {item.phase > BUILT_PHASE && (
                         <span className="rounded px-1.5 py-0.5 text-[10px] font-medium text-sidebar-muted ring-1 ring-sidebar-border">
                           P{item.phase}
                           <span className="sr-only"> (coming in Phase {item.phase})</span>

@@ -72,3 +72,23 @@ export async function deleteMediaAction(_prev: FormState, formData: FormData): P
   revalidatePath("/admin/media");
   redirect("/admin/media?deleted=1");
 }
+
+export type InlineUploadResult =
+  | { ok: true; existing: boolean; item: { id: string; label: string; detail: string; image: { src: string; width: number; height: number; alt: string } } }
+  | { ok: false; state: FormState };
+
+/** PRD 8.3 section 5: "Upload new" inside an editor. Returns the media item to select. */
+export async function uploadMediaInline(formData: FormData): Promise<InlineUploadResult> {
+  if (!(await getStaff())) return { ok: false, state: NOT_STAFF };
+  const supabase = await createClient();
+  const result = await uploadMedia(supabase, formData, "cover_file");
+  if (!result.ok) return { ok: false, state: result.state };
+  const { data: m } = await supabase.from("media").select("id, alt_text, sanity_url, width, height, file_name").eq("id", result.mediaId).maybeSingle();
+  if (!m) return { ok: false, state: { status: "error", message: "The image was uploaded but couldn't be read back. Search for it in the picker." } };
+  revalidatePath("/admin/media");
+  return {
+    ok: true,
+    existing: result.existing,
+    item: { id: m.id, label: m.alt_text, detail: `${m.width}×${m.height} · ${m.file_name}`, image: { src: m.sanity_url, width: m.width, height: m.height, alt: m.alt_text } },
+  };
+}

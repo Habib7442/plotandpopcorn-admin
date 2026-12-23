@@ -85,3 +85,11 @@ supabase/migrations/             schema, RLS, triggers, reference data
 - Every admin write uses the signed-in user's Supabase session, so RLS applies and the audit log records who did it. The service role is used only to send invites, to log failed sign-ins (there is no session yet) and, later, for cron and preview lookups.
 - A user needs a row in `profiles` to get in. There is no automatic profile for new auth users, so even an accidentally created account has no access.
 - Staff can read every profile (display names are needed for the audit log); the PRD's draft policy allowed only your own row or admins.
+
+## What the public site must match
+
+The public site (plotandpopcorn.site) is a separate app. For the admin's links to work it needs:
+
+- **Preview links** (`/news/{slug}?preview={token}`, also `/movie/…` and `/people/…`): look up `preview_tokens` with the service role by `token_hash = HMAC-SHA256(PREVIEW_TOKEN_PEPPER, token)` as hex, where not revoked and not expired. Use the same `PREVIEW_TOKEN_PEPPER` value as the admin. Render the draft with a "Draft preview, not public" banner, `X-Robots-Tag: noindex, nofollow` and `Cache-Control: private, no-store`.
+- **`POST /api/revalidate`** with the `x-revalidate-secret` header and a body of `{ "paths": [...] }`. The database queue sends these after publishes; it needs the Vault secrets `site_url` and `revalidate_secret`.
+- **Redirects**: read the `redirects` table (301 with `to_path`, 410 without).

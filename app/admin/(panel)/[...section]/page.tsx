@@ -3,7 +3,7 @@ import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { findNavItem } from "@/lib/nav";
+import { BUILT_PHASE, findNavItem } from "@/lib/nav";
 import { requireAdminPage, requireStaff } from "@/lib/auth";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 async function ComingSoonPageBody({ params }: Props) {
   const { section } = await params;
   const item = findNavItem(pathFrom(section));
-  if (!item || item.phase === 0) notFound();
+  if (!item || item.phase <= BUILT_PHASE) notFound();
 
   if (item.adminOnly) await requireAdminPage();
   else await requireStaff();

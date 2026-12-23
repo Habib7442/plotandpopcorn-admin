@@ -10,6 +10,17 @@ export type FormState = {
   values?: Record<string, string>;
   /** optional link shown in the banner, e.g. to an existing item */
   link?: { href: string; label: string };
+  /** Editors: publish checklist to show in the modal (PRD 12.3). */
+  checks?: import("./admin/checks").Check[];
+  /** Editors: which button the checklist is for ("publish", "update", "schedule"). */
+  confirm?: string;
+  /** Editors: public URL after publishing (rule A11), or a private preview link. */
+  liveUrl?: string;
+  previewUrl?: string;
+  /** Quiet text for the action bar (autosave: "Saved at 14:32"). */
+  note?: string;
+  /** Changes on every result, so effects can react to a repeated result. */
+  at?: number;
 };
 
 export const idle: FormState = { status: "idle" };

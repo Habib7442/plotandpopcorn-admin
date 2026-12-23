@@ -26,6 +26,9 @@ import {
 // Sidebar in the fixed order of PRD section 7. `phase` says when a screen is
 // built; screens with phase > 0 render a "Coming in Phase N" page until then.
 
+/** Screens up to this phase are built; later ones show a "P2"… badge. */
+export const BUILT_PHASE = 1;
+
 export type NavItem = {
   label: string;
   href: string;

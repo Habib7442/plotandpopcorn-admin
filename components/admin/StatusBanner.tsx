@@ -36,9 +36,11 @@ export function StatusBanner({
   labels = {},
 }: {
   state: FormState;
-  labels?: Record<string, string>;
+  /** Visible label per field name, or a function for row fields like sources[0].url. */
+  labels?: Record<string, string> | ((name: string) => string | undefined);
 }) {
   if (state.status === "idle") return null;
+  const labelFor = (name: string) => (typeof labels === "function" ? labels(name) : labels[name]) ?? name;
 
   const link = state.link && (
     <Link href={state.link.href} className="ml-1 font-medium underline underline-offset-4">
@@ -66,7 +68,7 @@ export function StatusBanner({
         <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
           {fieldErrors.map(([name, error]) => (
             <li key={name}>
-              {labels[name] ?? name}: {error}
+              {labelFor(name)}: {error}
             </li>
           ))}
         </ul>

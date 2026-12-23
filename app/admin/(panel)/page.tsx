@@ -1,47 +1,125 @@
 import { Suspense } from "react";
-import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check, ChevronRight, Circle, UserPlus } from "lucide-react";
+import { ChevronRight, Plus, UserPlus } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { publicPath, siteOrigin } from "@/lib/admin/editor";
+import { ENTITY_LABEL, entityHref } from "@/lib/admin/audit";
+import { formatIST, todayIST } from "@/lib/format";
 import { NoticeBanner } from "@/components/admin/StatusBanner";
 import { PageHeader, SectionLabel } from "@/components/admin/PageHeader";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-// PRD 8.1 widgets. They show real numbers once the content they summarise
-// exists; until then each card says which phase brings it.
-const WIDGETS = [
-  { label: "Ready for review", note: "Drafts waiting for Habib's yes", phase: 1 },
-  { label: "Scheduled", note: "Going live in the next 48 hours", phase: 1 },
-  { label: "Published today", note: "Today's live posts", phase: 1 },
+type PostRow = { id: string; title: string; slug: string; updated_at: string; publish_at: string | null; published_at: string | null };
+type Audit = { id: number; at: string; actor_id: string | null; actor_kind: string; action: string; entity_type: string; entity_id: string | null; summary: string | null; diff: Record<string, unknown> | null };
+
+const LATER = [
   { label: "Box office to update", note: "Trackers missing yesterday's figures", phase: 2 },
-  { label: "Releasing this week", note: "Movie pages with missing fields", phase: 2 },
   { label: "OTT unconfirmed", note: "Next 7 days, not confirmed by the platform", phase: 2 },
+  { label: "Pending live rows", note: "Rows not yet live on trackers, roundups and charts", phase: 2 },
 ];
 
-const PHASES = [
-  { n: 0, title: "Foundation", detail: "Sign-in, users, database, layout", done: true },
-  { n: 1, title: "Core publishing", detail: "Posts, movies, people, sources, media" },
-  { n: 2, title: "Release coverage", detail: "Box office, reviews, OTT, calendar" },
-  { n: 3, title: "Discovery and trust", detail: "Moods, songs, homepage, corrections" },
-];
+function Widget({ title, count, href, linkLabel, children, testId }: { title: string; count: number; href?: string; linkLabel?: string; children: React.ReactNode; testId: string }) {
+  return (
+    <section aria-labelledby={`${testId}-heading`} data-testid={testId} className="flex flex-col rounded-xl border bg-background p-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id={`${testId}-heading`} className="text-sm font-medium">
+          {title}
+        </h2>
+        <span className="text-2xl font-semibold tracking-tight tabular-nums">{count}</span>
+      </div>
+      <div className="mt-3 flex-1 text-sm">{children}</div>
+      {href && (
+        <Link href={href} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+          {linkLabel ?? "View all"}
+          <ChevronRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      )}
+    </section>
+  );
+}
 
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="text-muted-foreground">{children}</p>;
+}
+
+// PRD 8.1 Dashboard (Phase 1 widgets; box office and OTT ones arrive in Phase 2).
 async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
   const [staff, params] = await Promise.all([requireStaff(), searchParams]);
   const firstName = staff.displayName.split(/\s+/)[0];
+  const supabase = await createClient();
+
+  const now = new Date();
+  const in48h = new Date(now.getTime() + 48 * 3_600_000).toISOString();
+  const overdue = new Date(now.getTime() - 10 * 60_000).toISOString();
+  const today = todayIST();
+  const startOfToday = new Date(`${today}T00:00:00+05:30`).toISOString();
+  const weekEnd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(now.getTime() + 7 * 86_400_000));
+  const cols = "id, title, slug, updated_at, publish_at, published_at";
+
+  const [ready, scheduled, failed, publishedToday, releasing, needsMovie, brokenSources, activity, profiles, origin] = await Promise.all([
+    supabase.from("posts").select(cols, { count: "exact" }).eq("status", "draft").eq("ready_for_review", true).order("updated_at", { ascending: false }).limit(5),
+    supabase.from("posts").select(cols, { count: "exact" }).eq("status", "scheduled").gte("publish_at", now.toISOString()).lte("publish_at", in48h).order("publish_at").limit(5),
+    supabase.from("posts").select(cols, { count: "exact" }).eq("status", "scheduled").lt("publish_at", overdue).order("publish_at").limit(5),
+    supabase.from("posts").select(cols, { count: "exact" }).eq("status", "published").gte("published_at", startOfToday).order("published_at", { ascending: false }).limit(8),
+    supabase
+      .from("movies")
+      .select("id, title, year, release_date_india, status, synopsis_md, trailer_url, credits:movie_credits(count)")
+      .gte("release_date_india", today)
+      .lte("release_date_india", weekEnd)
+      .order("release_date_india")
+      .limit(20),
+    supabase.from("posts").select("id, title, categories!inner(requires_movie), post_movies(id)").eq("status", "published").eq("categories.requires_movie", true).is("post_movies", null).limit(5),
+    supabase.from("source_library").select("id, publisher, last_status", { count: "exact" }).eq("used_by_published", true).not("last_status", "is", null).or("last_status.lt.200,last_status.gt.299").limit(5),
+    supabase.from("audit_log").select("id, at, actor_id, actor_kind, action, entity_type, entity_id, summary, diff").order("at", { ascending: false }).limit(15),
+    supabase.from("profiles").select("id, display_name"),
+    siteOrigin(supabase),
+  ]);
+
+  const failedRows = (failed.data ?? []) as PostRow[];
+  const reasons = new Map<string, string>();
+  if (failedRows.length) {
+    const { data } = await supabase
+      .from("audit_log")
+      .select("entity_id, summary")
+      .eq("action", "publish_failed")
+      .in("entity_id", failedRows.map((p) => p.id))
+      .order("at", { ascending: false })
+      .limit(50);
+    for (const r of data ?? []) if (r.entity_id && !reasons.has(r.entity_id)) reasons.set(r.entity_id, (r.summary ?? "").replace(/^PUBLISH_BLOCKED:\s*/, ""));
+  }
+
+  type Releasing = { id: string; title: string; year: number; release_date_india: string; status: string; synopsis_md: string | null; trailer_url: string | null; credits: { count: number }[] };
+  const releasingRows = ((releasing.data ?? []) as unknown as Releasing[])
+    .map((m) => ({
+      ...m,
+      missing: [
+        !(m.synopsis_md && m.synopsis_md.length >= 40) && "synopsis",
+        !m.trailer_url && "trailer",
+        !(m.credits[0]?.count ?? 0) && "cast",
+        m.status !== "published" && "not published",
+      ].filter(Boolean) as string[],
+    }))
+    .filter((m) => m.missing.length);
+
+  const names = new Map((profiles.data ?? []).map((p) => [p.id as string, p.display_name as string]));
+  const anyError = [ready, scheduled, failed, publishedToday, activity].some((r) => r.error);
 
   return (
     <div className="space-y-8">
       {params.password_saved && <NoticeBanner tone="success">Your password is saved.</NoticeBanner>}
+      {anyError && <NoticeBanner tone="error">Some dashboard numbers couldn&apos;t load. Reload the page.</NoticeBanner>}
 
       <PageHeader
         title="Dashboard"
         description={`Welcome back, ${firstName}. This is what needs doing today.`}
         actions={
           staff.role === "admin" ? (
-            <Button asChild className="h-9 px-4">
+            <Button asChild variant="outline" className="h-9 px-4">
               <Link href="/admin/settings/users">
                 <UserPlus aria-hidden="true" />
                 Invite user
@@ -51,71 +129,198 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
         }
       />
 
-      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section aria-labelledby="today-heading" className="space-y-4">
-          <SectionLabel>
-            <span id="today-heading">Today</span>
-          </SectionLabel>
-          <ul className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 2xl:grid-cols-3">
-            {WIDGETS.map((w) => (
-              <li key={w.label} className="bg-background p-5">
-                <p className="text-sm font-medium">{w.label}</p>
-                <p className="mt-3 text-3xl font-semibold tracking-tight text-muted-foreground/50" aria-hidden="true">
-                  —
-                </p>
+      <section aria-labelledby="quick-heading" className="space-y-3">
+        <SectionLabel>
+          <span id="quick-heading">Quick actions</span>
+        </SectionLabel>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild className="h-9 px-4">
+            <Link href="/admin/posts/new" data-testid="quick-new-post">
+              <Plus aria-hidden="true" />
+              New post
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="h-9 px-4">
+            <Link href="/admin/movies/new" data-testid="quick-new-movie">
+              <Plus aria-hidden="true" />
+              New movie
+            </Link>
+          </Button>
+          <Button variant="outline" className="h-9 px-4" disabled aria-disabled title="Arrives in Phase 2">
+            Add box office figure (Phase 2)
+          </Button>
+          <Button variant="outline" className="h-9 px-4" disabled aria-disabled title="Arrives in Phase 2">
+            Add OTT release (Phase 2)
+          </Button>
+        </div>
+      </section>
+
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-4">
+          <SectionLabel>Today</SectionLabel>
+          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            <Widget title="Ready for review" count={ready.count ?? 0} href="/admin/posts?status=draft&ready=1" testId="widget-ready">
+              {(ready.data ?? []).length === 0 ? (
+                <Empty>Nothing waiting.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {(ready.data as PostRow[]).map((p) => (
+                    <li key={p.id}>
+                      <span className="line-clamp-2 font-medium">{p.title}</span>
+                      <span className="flex gap-3 text-xs">
+                        <a href={`/admin/posts/${p.id}/preview`} target="_blank" rel="noopener" className="underline underline-offset-4" aria-label={`Preview: ${p.title}`}>
+                          Preview
+                        </a>
+                        <Link href={`/admin/posts/${p.id}`} className="underline underline-offset-4" aria-label={`Edit: ${p.title}`}>
+                          Edit
+                        </Link>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            <Widget title="Scheduled (next 48 hours)" count={scheduled.count ?? 0} href="/admin/posts?status=scheduled" testId="widget-scheduled">
+              {(scheduled.data ?? []).length === 0 ? (
+                <Empty>Nothing scheduled.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {(scheduled.data as PostRow[]).map((p) => (
+                    <li key={p.id}>
+                      <Link href={`/admin/posts/${p.id}`} className="line-clamp-2 font-medium underline-offset-4 hover:underline">
+                        {p.title}
+                      </Link>
+                      <span className="text-xs text-muted-foreground">{formatIST(p.publish_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            <Widget title="Scheduled, failed checks" count={failed.count ?? 0} testId="widget-failed">
+              {failedRows.length === 0 ? (
+                <Empty>No overdue scheduled posts.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {failedRows.map((p) => (
+                    <li key={p.id}>
+                      <Link href={`/admin/posts/${p.id}`} className="line-clamp-2 font-medium text-destructive underline-offset-4 hover:underline">
+                        {p.title}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">
+                        Due {formatIST(p.publish_at)}
+                        {reasons.get(p.id) ? ` · ${reasons.get(p.id)}` : " · waiting for the next run"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            <Widget title="Published today" count={publishedToday.count ?? 0} href="/admin/posts?status=published&sort=published_desc" testId="widget-published-today">
+              {(publishedToday.data ?? []).length === 0 ? (
+                <Empty>Nothing published yet today.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {(publishedToday.data as PostRow[]).map((p) => (
+                    <li key={p.id}>
+                      <a href={`${origin}${publicPath("posts", p.slug)}`} target="_blank" rel="noopener noreferrer" className="line-clamp-2 font-medium underline-offset-4 hover:underline">
+                        {p.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            <Widget title="Releasing this week" count={releasingRows.length} href={`/admin/movies?from=${today}&to=${weekEnd}`} testId="widget-releasing">
+              {releasingRows.length === 0 ? (
+                <Empty>No release this week is missing anything.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {releasingRows.slice(0, 5).map((m) => (
+                    <li key={m.id}>
+                      <Link href={`/admin/movies/${m.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {m.title} ({m.year})
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">Missing: {m.missing.join(", ")}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            <Widget title="Needs attention" count={(needsMovie.data?.length ?? 0) + (brokenSources.count ?? 0)} testId="widget-attention">
+              {(needsMovie.data ?? []).length === 0 && (brokenSources.data ?? []).length === 0 ? (
+                <Empty>All clear.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {(needsMovie.data ?? []).map((p) => (
+                    <li key={p.id}>
+                      <Link href={`/admin/posts/${p.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {p.title}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">Live, but no linked movie</span>
+                    </li>
+                  ))}
+                  {(brokenSources.data ?? []).map((s) => (
+                    <li key={s.id}>
+                      <Link href={`/admin/sources/${s.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {s.publisher}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">Source link returned {s.last_status} on a live post</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            {LATER.map((w) => (
+              <section key={w.label} className="rounded-xl border border-dashed bg-background p-5">
+                <h2 className="text-sm font-medium">{w.label}</h2>
                 <p className="mt-2 text-xs text-muted-foreground">{w.note}</p>
-                <p className="mt-3 inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                  Arrives in Phase {w.phase}
-                </p>
-              </li>
+                <p className="mt-3 inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Arrives in Phase {w.phase}</p>
+              </section>
             ))}
-          </ul>
-        </section>
+          </div>
+        </div>
 
-        <aside className="space-y-8 xl:border-l xl:pl-8">
-          <section aria-labelledby="build-heading" className="space-y-4">
-            <SectionLabel>
-              <span id="build-heading">Build progress</span>
-            </SectionLabel>
-            <ol className="space-y-3">
-              {PHASES.map((p) => (
-                <li key={p.n} className="flex gap-3">
-                  {p.done ? (
-                    <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success text-white">
-                      <Check className="size-3" aria-hidden="true" />
-                    </span>
-                  ) : (
-                    <Circle className="mt-0.5 size-5 shrink-0 text-border" aria-hidden="true" />
-                  )}
-                  <div>
-                    <p className="text-sm font-medium">
-                      Phase {p.n}: {p.title}
-                      <span className="sr-only">{p.done ? " (done)" : " (not started)"}</span>
+        <aside aria-labelledby="activity-heading" className="space-y-4 xl:border-l xl:pl-8">
+          <SectionLabel>
+            <span id="activity-heading">Recent activity</span>
+          </SectionLabel>
+          {(activity.data ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No activity yet.</p>
+          ) : (
+            <ol className="space-y-3 text-sm">
+              {((activity.data ?? []) as Audit[]).map((a) => {
+                const href = entityHref(a.entity_type, a.entity_id, a.diff, a.action);
+                const who = a.actor_kind === "system" ? "System" : a.actor_kind === "api_key" ? "API key" : (a.actor_id && names.get(a.actor_id)) || "Someone";
+                const what = `${a.action} · ${ENTITY_LABEL[a.entity_type] ?? a.entity_type}`;
+                return (
+                  <li key={a.id}>
+                    <p>
+                      <span className="font-medium">{who}</span> <span className="text-muted-foreground">{what}</span>
+                      {href && (
+                        <>
+                          {" "}
+                          <Link href={href} className="underline underline-offset-4">
+                            Open
+                          </Link>
+                        </>
+                      )}
                     </p>
-                    <p className="text-xs text-muted-foreground">{p.detail}</p>
-                  </div>
-                </li>
-              ))}
+                    <p className="text-xs text-muted-foreground">{formatIST(a.at)}</p>
+                  </li>
+                );
+              })}
             </ol>
-          </section>
-
-          {staff.role === "admin" && (
-            <section aria-labelledby="available-heading" className="space-y-3 border-t pt-8">
-              <SectionLabel>
-                <span id="available-heading">Available now</span>
-              </SectionLabel>
-              <Link
-                href="/admin/settings/users"
-                className="flex items-center justify-between rounded-lg border px-4 py-3 text-sm hover:bg-muted"
-              >
-                <span>
-                  <span className="block font-medium">Users</span>
-                  <span className="text-xs text-muted-foreground">Invite editors, change roles, deactivate</span>
-                </span>
-                <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
-              </Link>
-            </section>
           )}
+          <Link href="/admin/audit" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+            Full audit log
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </aside>
       </div>
     </div>
