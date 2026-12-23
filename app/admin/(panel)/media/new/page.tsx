@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { Suspense } from "react";
+import { StaffGate } from "@/components/admin/StaffGate";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { MediaUploadForm } from "../MediaForms";
 
 export const metadata: Metadata = { title: "Upload image" };
 
-export default async function NewMediaPage() {
-  await requireStaff();
+export default function NewMediaPage() {
   return (
     <div className="max-w-3xl space-y-6">
       <p className="text-sm">
@@ -19,7 +20,11 @@ export default async function NewMediaPage() {
         title="Upload image"
         description="Only covers we make, licensed images, studio press kits or images an official social post allows. No screenshots or images found online."
       />
-      <MediaUploadForm />
+      <Suspense fallback={<PageSkeleton withHeader={false} />}>
+        <StaffGate>
+          <MediaUploadForm />
+        </StaffGate>
+      </Suspense>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -28,7 +30,7 @@ type Row = {
 };
 
 // PRD 8.15 Source library
-export default async function SourcesPage({ searchParams }: PageProps<"/admin/sources">) {
+async function SourcesPageBody({ searchParams }: PageProps<"/admin/sources">) {
   await requireStaff();
   const sp = await searchParams;
   const q = param(sp, "q");
@@ -142,5 +144,15 @@ export default async function SourcesPage({ searchParams }: PageProps<"/admin/so
 
       <Pagination base="/admin/sources" searchParams={sp} page={page} total={total} pageSize={PAGE_SIZE} />
     </div>
+  );
+}
+
+// Static frame first; the session and database reads stream in inside
+// <Suspense> (Next 16 instant navigations: no uncached data outside a boundary).
+export default function SourcesPage(props: PageProps<"/admin/sources">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <SourcesPageBody {...props} />
+    </Suspense>
   );
 }

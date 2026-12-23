@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import { Ban, Check } from "lucide-react";
 import { requireAdminPage } from "@/lib/auth";
@@ -44,7 +46,7 @@ const td =
 
 // PRD 8.21 Users: list with name, email, role, active, last sign-in;
 // Invite user; Change role; Deactivate / Reactivate.
-export default async function UsersPage() {
+async function UsersPageBody() {
   const me = await requireAdminPage();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_list_users");
@@ -151,5 +153,15 @@ export default async function UsersPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+// Static frame first; the session and database reads stream in inside
+// <Suspense> (Next 16 instant navigations: no uncached data outside a boundary).
+export default function UsersPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <UsersPageBody />
+    </Suspense>
   );
 }

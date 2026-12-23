@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -27,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: s ? `Edit source: ${s.publisher}` : "Source not found" };
 }
 
-export default async function EditSourcePage({ params, searchParams }: Props) {
+async function EditSourcePageBody({ params, searchParams }: Props) {
   const me = await requireStaff();
   const { id } = await params;
   const sp = await searchParams;
@@ -135,5 +137,15 @@ export default async function EditSourcePage({ params, searchParams }: Props) {
         </section>
       )}
     </div>
+  );
+}
+
+// Static frame first; the session and database reads stream in inside
+// <Suspense> (Next 16 instant navigations: no uncached data outside a boundary).
+export default function EditSourcePage(props: Props) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <EditSourcePageBody {...props} />
+    </Suspense>
   );
 }

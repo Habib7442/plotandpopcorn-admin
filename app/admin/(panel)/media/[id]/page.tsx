@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -71,7 +73,7 @@ async function usesOf(id: string): Promise<Uses> {
   return { list, total, shown: list.length };
 }
 
-export default async function EditMediaPage({ params, searchParams }: Props) {
+async function EditMediaPageBody({ params, searchParams }: Props) {
   const me = await requireStaff();
   const { id } = await params;
   const sp = await searchParams;
@@ -192,5 +194,15 @@ export default async function EditMediaPage({ params, searchParams }: Props) {
         </section>
       )}
     </div>
+  );
+}
+
+// Static frame first; the session and database reads stream in inside
+// <Suspense> (Next 16 instant navigations: no uncached data outside a boundary).
+export default function EditMediaPage(props: Props) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <EditMediaPageBody {...props} />
+    </Suspense>
   );
 }

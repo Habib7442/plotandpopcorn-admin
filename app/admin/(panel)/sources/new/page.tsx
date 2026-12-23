@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireStaff } from "@/lib/auth";
+import { Suspense } from "react";
+import { StaffGate } from "@/components/admin/StaffGate";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SourceForm } from "../SourceForm";
 
 export const metadata: Metadata = { title: "New source" };
 
-export default async function NewSourcePage() {
-  await requireStaff();
+export default function NewSourcePage() {
   return (
     <div className="max-w-3xl space-y-6">
       <p className="text-sm">
@@ -16,7 +17,11 @@ export default async function NewSourcePage() {
         </Link>
       </p>
       <PageHeader title="New source" />
-      <SourceForm initial={{ url: "", publisher: "", page_title: "", source_type: "", notes: "", archived_url: "" }} />
+      <Suspense fallback={<PageSkeleton withHeader={false} />}>
+        <StaffGate>
+          <SourceForm initial={{ url: "", publisher: "", page_title: "", source_type: "", notes: "", archived_url: "" }} />
+        </StaffGate>
+      </Suspense>
     </div>
   );
 }

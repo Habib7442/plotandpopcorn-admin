@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: item?.label ?? "Not found" };
 }
 
-export default async function ComingSoonPage({ params }: Props) {
+async function ComingSoonPageBody({ params }: Props) {
   const { section } = await params;
   const item = findNavItem(pathFrom(section));
   if (!item || item.phase === 0) notFound();
@@ -48,5 +50,15 @@ export default async function ComingSoonPage({ params }: Props) {
         </Button>
       </div>
     </div>
+  );
+}
+
+// Static frame first; the session and database reads stream in inside
+// <Suspense> (Next 16 instant navigations: no uncached data outside a boundary).
+export default function ComingSoonPage(props: Props) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <ComingSoonPageBody {...props} />
+    </Suspense>
   );
 }

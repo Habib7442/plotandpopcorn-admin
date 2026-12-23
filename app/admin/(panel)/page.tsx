@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, ChevronRight, Circle, UserPlus } from "lucide-react";
@@ -26,7 +28,7 @@ const PHASES = [
   { n: 3, title: "Discovery and trust", detail: "Moods, songs, homepage, corrections" },
 ];
 
-export default async function DashboardPage({ searchParams }: PageProps<"/admin">) {
+async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
   const [staff, params] = await Promise.all([requireStaff(), searchParams]);
   const firstName = staff.displayName.split(/\s+/)[0];
 
@@ -117,5 +119,15 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
         </aside>
       </div>
     </div>
+  );
+}
+
+// Static frame first; the session and database reads stream in inside
+// <Suspense> (Next 16 instant navigations: no uncached data outside a boundary).
+export default function DashboardPage(props: PageProps<"/admin">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <DashboardPageBody {...props} />
+    </Suspense>
   );
 }
