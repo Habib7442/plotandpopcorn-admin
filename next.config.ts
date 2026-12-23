@@ -33,6 +33,11 @@ const nextConfig: NextConfig = {
     // Image files live in Sanity (PRD 11.4)
     remotePatterns: [{ protocol: "https", hostname: "cdn.sanity.io" }],
   },
+  // This app is the admin only; send the bare domain to the admin.
+  // Done here rather than in app/page.tsx so nothing renders just to redirect.
+  async redirects() {
+    return [{ source: "/", destination: "/admin", permanent: false }];
+  },
   async headers() {
     return [
       {

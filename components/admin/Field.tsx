@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-
-const inputClass =
-  "block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 " +
-  "focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/20 " +
-  "aria-[invalid=true]:border-red-500";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 type BaseProps = {
   /** Visible label text (rule A1). */
@@ -20,25 +18,39 @@ type BaseProps = {
   defaultValue?: string;
 };
 
-function Help({ id, hint, error, count, max }: { id: string; hint?: string; error?: string; count: number; max?: number }) {
+function FieldLabel({ name, label, required }: { name: string; label: string; required?: boolean }) {
   return (
-    <>
-      {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-zinc-600">
-          {hint}
-        </p>
+    <Label htmlFor={name} className="mb-1.5">
+      {label}
+      {required && (
+        <span className="text-destructive" aria-hidden="true">
+          *
+        </span>
       )}
-      {max !== undefined && (
-        <p className="mt-1 text-xs text-zinc-600" aria-live="polite">
-          {count} / {max}
-        </p>
+    </Label>
+  );
+}
+
+function Help({ id, hint, error, count, max }: { id: string; hint?: string; error?: string; count: number; max?: number }) {
+  if (!hint && !error && max === undefined) return null;
+  return (
+    <div className="mt-1.5 space-y-1">
+      {(hint || max !== undefined) && (
+        <div className="flex items-start justify-between gap-3 text-xs text-muted-foreground">
+          {hint ? <p id={`${id}-hint`}>{hint}</p> : <span />}
+          {max !== undefined && (
+            <p className={`shrink-0 tabular-nums ${count > max ? "text-destructive" : ""}`} aria-live="polite">
+              {count} / {max}
+            </p>
+          )}
+        </div>
       )}
       {error && (
-        <p id={`${id}-error`} className="mt-1 text-sm text-red-700">
+        <p id={`${id}-error`} className="text-sm text-destructive">
           {error}
         </p>
       )}
-    </>
+    </div>
   );
 }
 
@@ -61,11 +73,8 @@ export function TextField({
   const [count, setCount] = useState(defaultValue.length);
   return (
     <div>
-      <label htmlFor={name} className="mb-1 block text-sm font-medium text-zinc-900">
-        {label}
-        {required && <span className="text-red-700"> *</span>}
-      </label>
-      <input
+      <FieldLabel name={name} label={label} required={required} />
+      <Input
         id={name}
         name={name}
         type={type}
@@ -76,7 +85,7 @@ export function TextField({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(name, hint, error)}
         onChange={maxLength !== undefined ? (e) => setCount(e.target.value.length) : undefined}
-        className={inputClass}
+        className="h-9 bg-background"
       />
       <Help id={name} hint={hint} error={error} count={count} max={maxLength} />
     </div>
@@ -95,25 +104,22 @@ export function SelectField({
 }: BaseProps & { options: { value: string; label: string }[] }) {
   return (
     <div>
-      <label htmlFor={name} className="mb-1 block text-sm font-medium text-zinc-900">
-        {label}
-        {required && <span className="text-red-700"> *</span>}
-      </label>
-      <select
+      <FieldLabel name={name} label={label} required={required} />
+      <NativeSelect
         id={name}
         name={name}
         required={required}
         defaultValue={defaultValue}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(name, hint, error)}
-        className={inputClass}
+        className="w-full [&>select]:h-9 [&>select]:bg-background"
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <NativeSelectOption key={o.value} value={o.value}>
             {o.label}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
       <Help id={name} hint={hint} error={error} count={0} />
     </div>
   );

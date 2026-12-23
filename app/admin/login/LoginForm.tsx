@@ -37,8 +37,8 @@ export function LoginForm({ next }: { next: string }) {
         error={state.fieldErrors?.password}
       />
       <div className="flex items-center justify-between">
-        <SubmitButton testId="sign-in">Sign in</SubmitButton>
-        <Link href="/admin/forgot-password" className="text-sm text-zinc-700 underline">
+        <SubmitButton testId="sign-in" className="min-w-28">Sign in</SubmitButton>
+        <Link href="/admin/forgot-password" className="text-sm font-medium underline underline-offset-4 hover:text-muted-foreground">
           Forgot password?
         </Link>
       </div>

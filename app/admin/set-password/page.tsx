@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Choose a password" };
 export default function SetPasswordPage() {
   return (
     <AuthShell title="Choose a password">
-      <p className="text-sm text-zinc-700">Use at least 12 characters. A short sentence works well.</p>
+      <p className="text-sm text-muted-foreground">Use at least 12 characters. A short sentence works well.</p>
       <SetPasswordForm />
     </AuthShell>
   );

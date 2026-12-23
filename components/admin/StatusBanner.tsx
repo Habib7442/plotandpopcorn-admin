@@ -1,4 +1,30 @@
+import { CircleAlert, CircleCheck, Info } from "lucide-react";
 import type { FormState } from "@/lib/form";
+
+const TONES = {
+  success: { cls: "border-success/30 bg-success-soft text-success", Icon: CircleCheck },
+  error: { cls: "border-destructive/30 bg-destructive-soft text-destructive", Icon: CircleAlert },
+  info: { cls: "border-border bg-muted text-foreground", Icon: Info },
+} as const;
+
+function Banner({
+  tone,
+  children,
+}: {
+  tone: keyof typeof TONES;
+  children: React.ReactNode;
+}) {
+  const { cls, Icon } = TONES[tone];
+  return (
+    <div
+      role={tone === "error" ? "alert" : "status"}
+      className={`flex gap-2.5 rounded-lg border px-3.5 py-3 text-sm ${cls}`}
+    >
+      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
 
 /**
  * Persistent inline banner (PRD rule A9): role="status" for success,
@@ -14,19 +40,15 @@ export function StatusBanner({
   if (state.status === "idle") return null;
 
   if (state.status === "success") {
-    return (
-      <div role="status" className="rounded-md border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
-        {state.message ?? "Saved."}
-      </div>
-    );
+    return <Banner tone="success">{state.message ?? "Saved."}</Banner>;
   }
 
   const fieldErrors = Object.entries(state.fieldErrors ?? {});
   return (
-    <div role="alert" className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+    <Banner tone="error">
       <p className="font-medium">{state.message ?? "Please fix the errors below."}</p>
       {fieldErrors.length > 0 && (
-        <ul className="mt-2 list-disc pl-5">
+        <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
           {fieldErrors.map(([name, error]) => (
             <li key={name}>
               {labels[name] ?? name}: {error}
@@ -34,20 +56,11 @@ export function StatusBanner({
           ))}
         </ul>
       )}
-    </div>
+    </Banner>
   );
 }
 
 /** Banner for messages that come from the URL (e.g. ?error=inactive). */
 export function NoticeBanner({ tone, children }: { tone: "success" | "error" | "info"; children: React.ReactNode }) {
-  const styles = {
-    success: "border-green-300 bg-green-50 text-green-900",
-    error: "border-red-300 bg-red-50 text-red-900",
-    info: "border-sky-300 bg-sky-50 text-sky-900",
-  }[tone];
-  return (
-    <div role={tone === "error" ? "alert" : "status"} className={`rounded-md border px-4 py-3 text-sm ${styles}`}>
-      {children}
-    </div>
-  );
+  return <Banner tone={tone}>{children}</Banner>;
 }

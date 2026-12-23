@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { findNavItem } from "@/lib/nav";
 import { requireAdminPage, requireStaff } from "@/lib/auth";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { Button } from "@/components/ui/button";
 
 // Placeholder for sections listed in the sidebar but not built yet
 // (PRD 15, Phase 0: "unbuilt ones may show 'Coming in Phase N'").
@@ -26,12 +29,24 @@ export default async function ComingSoonPage({ params }: Props) {
   if (item.adminOnly) await requireAdminPage();
   else await requireStaff();
 
+  const Icon = item.icon;
   return (
-    <div className="max-w-2xl">
-      <h1 className="text-2xl font-semibold">{item.label}</h1>
-      <p role="status" className="mt-3 rounded-md border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-700">
-        Coming in Phase {item.phase}.
-      </p>
+    <div className="space-y-8">
+      <PageHeader title={item.label} />
+      <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-16 text-center">
+        <span className="inline-flex size-12 items-center justify-center rounded-full bg-muted">
+          <Icon className="size-5 text-muted-foreground" aria-hidden="true" />
+        </span>
+        <p role="status" className="mt-4 text-base font-medium">
+          Coming in Phase {item.phase}.
+        </p>
+        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+          This section is planned in the admin PRD and will be built in Phase {item.phase}.
+        </p>
+        <Button asChild variant="outline" className="mt-6 h-9 px-4">
+          <Link href="/admin">Back to dashboard</Link>
+        </Button>
+      </div>
     </div>
   );
 }
