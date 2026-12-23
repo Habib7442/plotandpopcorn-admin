@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CircleAlert, CircleCheck, Info } from "lucide-react";
 import type { FormState } from "@/lib/form";
 
@@ -39,14 +40,28 @@ export function StatusBanner({
 }) {
   if (state.status === "idle") return null;
 
+  const link = state.link && (
+    <Link href={state.link.href} className="ml-1 font-medium underline underline-offset-4">
+      {state.link.label}
+    </Link>
+  );
+
   if (state.status === "success") {
-    return <Banner tone="success">{state.message ?? "Saved."}</Banner>;
+    return (
+      <Banner tone="success">
+        {state.message ?? "Saved."}
+        {link}
+      </Banner>
+    );
   }
 
   const fieldErrors = Object.entries(state.fieldErrors ?? {});
   return (
     <Banner tone="error">
-      <p className="font-medium">{state.message ?? "Please fix the errors below."}</p>
+      <p className="font-medium">
+        {state.message ?? "Please fix the errors below."}
+        {link}
+      </p>
       {fieldErrors.length > 0 && (
         <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
           {fieldErrors.map(([name, error]) => (

@@ -8,6 +8,8 @@ export type FormState = {
   fieldErrors?: Record<string, string>;
   /** values to put back into the form after an error */
   values?: Record<string, string>;
+  /** optional link shown in the banner, e.g. to an existing item */
+  link?: { href: string; label: string };
 };
 
 export const idle: FormState = { status: "idle" };

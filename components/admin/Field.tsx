@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
@@ -69,7 +70,13 @@ export function TextField({
   type = "text",
   autoComplete,
   placeholder,
-}: BaseProps & { type?: "text" | "email" | "password" | "url" | "search" | "number"; autoComplete?: string; placeholder?: string }) {
+  inputMode,
+}: BaseProps & {
+  type?: "text" | "email" | "password" | "url" | "search" | "number";
+  autoComplete?: string;
+  placeholder?: string;
+  inputMode?: "text" | "numeric" | "decimal" | "url" | "email";
+}) {
   const [count, setCount] = useState(defaultValue.length);
   return (
     <div>
@@ -82,6 +89,7 @@ export function TextField({
         defaultValue={defaultValue}
         autoComplete={autoComplete}
         placeholder={placeholder}
+        inputMode={inputMode}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(name, hint, error)}
         onChange={maxLength !== undefined ? (e) => setCount(e.target.value.length) : undefined}
@@ -101,7 +109,8 @@ export function SelectField({
   required,
   defaultValue,
   options,
-}: BaseProps & { options: { value: string; label: string }[] }) {
+  onValueChange,
+}: BaseProps & { options: { value: string; label: string }[]; onValueChange?: (value: string) => void }) {
   return (
     <div>
       <FieldLabel name={name} label={label} required={required} />
@@ -112,6 +121,7 @@ export function SelectField({
         defaultValue={defaultValue}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(name, hint, error)}
+        onChange={onValueChange ? (e) => onValueChange(e.target.value) : undefined}
         className="w-full [&>select]:h-9 [&>select]:bg-background"
       >
         {options.map((o) => (
@@ -121,6 +131,72 @@ export function SelectField({
         ))}
       </NativeSelect>
       <Help id={name} hint={hint} error={error} count={0} />
+    </div>
+  );
+}
+
+/** Plain <textarea> (rule A7), with an optional counter (rule A14). */
+export function TextAreaField({
+  label,
+  name,
+  error,
+  hint,
+  required,
+  maxLength,
+  defaultValue = "",
+  rows = 3,
+  placeholder,
+}: BaseProps & { rows?: number; placeholder?: string }) {
+  const [count, setCount] = useState(defaultValue.length);
+  return (
+    <div>
+      <FieldLabel name={name} label={label} required={required} />
+      <Textarea
+        id={name}
+        name={name}
+        rows={rows}
+        required={required}
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(name, hint, error)}
+        onChange={maxLength !== undefined ? (e) => setCount(e.target.value.length) : undefined}
+        className="field-sizing-fixed bg-background"
+      />
+      <Help id={name} hint={hint} error={error} count={count} max={maxLength} />
+    </div>
+  );
+}
+
+/** Native checkbox with its label beside it. Sends "on" when ticked. */
+export function CheckboxField({
+  label,
+  name,
+  error,
+  hint,
+  defaultChecked = false,
+}: Omit<BaseProps, "defaultValue" | "maxLength" | "required"> & { defaultChecked?: boolean }) {
+  return (
+    <div>
+      <div className="flex items-start gap-2.5">
+        <input
+          id={name}
+          name={name}
+          type="checkbox"
+          defaultChecked={defaultChecked}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(name, hint, error)}
+          className="mt-0.5 size-4 shrink-0 rounded border-input accent-primary"
+        />
+        <Label htmlFor={name} className="leading-5 font-normal">
+          {label}
+        </Label>
+      </div>
+      {(hint || error) && (
+        <div className="pl-6.5">
+          <Help id={name} hint={hint} error={error} count={0} />
+        </div>
+      )}
     </div>
   );
 }
