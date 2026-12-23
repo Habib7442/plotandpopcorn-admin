@@ -1,0 +1,4 @@
+-- Local development seed (runs on `supabase db reset` only).
+-- Reference data (settings, categories, platforms) lives in migrations so the
+-- hosted project gets it too. To create your first admin locally, see
+-- scripts/bootstrap-admin.sql.
