@@ -286,20 +286,22 @@
       // },
 
       // PlotandPopcorn: invite and reset links go to /admin/auth/confirm with a token hash
-      // (server-side verification).
-      // DISABLED until custom SMTP is set up: on the free plan, Supabase refuses template
-      // changes while its built-in email sender is used. After adding SMTP (Authentication >
-      // Emails > SMTP settings), uncomment this block and run `supabase config push`.
-      // "template": {
-      //   "invite": {
-      //     "subject": "You're invited to the PlotandPopcorn admin",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   },
-      //   "recovery": {
-      //     "subject": "Reset your PlotandPopcorn admin password",
-      //     "content_path": "./supabase/templates/recovery.html"
-      //   }
-      // },
+      // (server-side verification with verifyOtp).
+      // HOSTED: on the free plan, Supabase rejects template changes (and with them the whole
+      // `supabase config push`) until custom SMTP is set up under Authentication > Emails >
+      // SMTP settings. Don't run `config push` against the live project before that; see
+      // README step 5. Until then the live project sends its default emails, which the
+      // confirm route also handles.
+      "template": {
+        "invite": {
+          "subject": "You're invited to the PlotandPopcorn admin",
+          "content_path": "./supabase/templates/invite.html"
+        },
+        "recovery": {
+          "subject": "Reset your PlotandPopcorn admin password",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {

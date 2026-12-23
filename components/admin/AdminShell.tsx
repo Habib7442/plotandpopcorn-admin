@@ -128,7 +128,7 @@ export function AdminShell({
           </button>
         </form>
 
-        <div className="flex-1 overflow-y-auto px-2 pb-4">{nav}</div>
+        <div className="sidebar-scroll flex-1 overflow-y-auto px-2 pb-4">{nav}</div>
 
         <div className="border-t border-sidebar-border px-4 py-4">{account}</div>
       </aside>

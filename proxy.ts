@@ -4,7 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 // PRD 6: refresh the Supabase session on every /admin request and send anyone
 // without a valid session, or with an inactive profile, to the login page.
 
-const PUBLIC_PATHS = ["/admin/login", "/admin/forgot-password", "/admin/auth/confirm"];
+const PUBLIC_PATHS = ["/admin/login", "/admin/forgot-password", "/admin/auth/confirm", "/admin/auth/callback"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

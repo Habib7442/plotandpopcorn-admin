@@ -6,6 +6,7 @@ import { getAdminForAction } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { userMessage } from "@/lib/errors";
+import { adminOrigin } from "@/lib/origin";
 import { formValues, zodFieldErrors, type FormState } from "@/lib/form";
 
 const PATH = "/admin/settings/users";
@@ -36,8 +37,13 @@ export async function inviteUser(_prev: FormState, formData: FormData): Promise<
   }
 
   // 1. Create the auth user and send the invite email (needs the auth admin API).
+  // The link comes back to /admin/auth/confirm: as ?token_hash=... with our
+  // template (supabase/templates/invite.html), or with the session in the URL
+  // fragment with Supabase's default email (the confirm route hands that to
+  // /admin/auth/callback). redirectTo must match the project's Redirect URLs.
   const { data: invited, error: inviteError } = await service.auth.admin.inviteUserByEmail(parsed.data.email, {
     data: { display_name: parsed.data.display_name },
+    redirectTo: `${await adminOrigin()}/admin/auth/confirm?next=/admin/set-password`,
   });
   if (inviteError || !invited.user) {
     const exists = inviteError?.code === "email_exists" || /already/i.test(inviteError?.message ?? "");
