@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import { createServerClient } from "@supabase/ssr";
 import { publicEnv } from "@/lib/env";
 
@@ -11,6 +12,10 @@ import { publicEnv } from "@/lib/env";
  */
 export async function createClient() {
   const cookieStore = await cookies();
+  // Supabase checks token expiry with Date.now(). With Partial Prefetching,
+  // cookies() can resolve during prerender, so wait for a real request
+  // before any time read (Next 16: blocking-prerender-current-time).
+  await io();
 
   return createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
     cookies: {

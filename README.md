@@ -13,7 +13,7 @@ Next.js 16 (App Router, Cache Components) + TypeScript + Supabase (Postgres, Aut
 2. Apply the migrations in `supabase/migrations/` in order: either `npx supabase link --project-ref <ref>` then `npx supabase db push`, or paste each file into the SQL editor.
 3. **Authentication > Sign In / Providers:** turn **off** "Allow new users to sign up". Keep email + password on.
 4. **Authentication > URL Configuration:** set the Site URL to the admin's URL (for example `http://localhost:3000` locally, the Vercel URL in production) and add `<site-url>/admin/auth/confirm` to the redirect URLs.
-5. **Authentication > Emails:** replace the **Invite user** and **Reset password** templates with the HTML in `supabase/templates/invite.html` and `supabase/templates/recovery.html`. These send the link to `/admin/auth/confirm`, which verifies it on the server.
+5. **Email (custom SMTP, then templates):** on the free plan, Supabase's built-in email sender only delivers to members of your Supabase organisation, is heavily rate-limited, and doesn't allow template changes. Password reset for your own account works with it (the reset link comes back as `?code=` to `/admin/auth/confirm`), but **inviting anyone else needs custom SMTP**. Set it up under **Authentication > Emails > SMTP settings** (for example Resend or Brevo), then uncomment the `template` block in `supabase/config.jsonc` and run `npx supabase config push`. The templates in `supabase/templates/` send the link to `/admin/auth/confirm`, which verifies it on the server.
 6. **Authentication > Policies (password):** minimum length 12.
 7. Create the first admin: follow the steps at the top of `scripts/bootstrap-admin.sql`.
 8. Check RLS: run `tests/sql/rls_enabled.sql` in the SQL editor; it must return zero rows.
