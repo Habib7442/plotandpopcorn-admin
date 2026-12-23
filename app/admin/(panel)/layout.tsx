@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { signOut } from "@/app/admin/login/actions";
@@ -13,9 +14,12 @@ export default function PanelLayout({ children }: LayoutProps<"/admin">) {
         Skip to content
       </a>
       <aside className="w-60 shrink-0 border-r border-zinc-200 bg-zinc-100 px-3 py-4">
-        <Link href="/admin" className="mb-5 block px-3 text-base font-semibold">
-          PlotandPopcorn
-          <span className="block text-xs font-normal text-zinc-500">Admin</span>
+        <Link href="/admin" className="mb-5 flex items-center gap-2.5 px-3 text-base font-semibold">
+          <Image src="/brand/logo-128.png" alt="" width={32} height={32} className="rounded-md" priority />
+          <span>
+            PlotandPopcorn
+            <span className="block text-xs font-normal text-zinc-500">Admin</span>
+          </span>
         </Link>
         <Suspense fallback={<p className="px-3 text-sm text-zinc-500">Loading menu…</p>}>
           <Sidebar />
