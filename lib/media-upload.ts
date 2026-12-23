@@ -78,11 +78,24 @@ function safeFileName(name: string): string {
   return cleaned || "image";
 }
 
-async function deleteAsset(assetId: string) {
+/**
+ * Deletes a Sanity asset only when no media row points to it. Sanity gives
+ * identical files the same asset id, so another upload of the same file may
+ * have recorded it in the meantime; in that case (or if we can't tell) the
+ * file is kept. Returns true when the asset was deleted.
+ */
+async function deleteAssetIfUnreferenced(supabase: SupabaseClient, assetId: string): Promise<boolean> {
+  const { data, error } = await supabase.from("media").select("id").eq("sanity_asset_id", assetId).limit(1);
+  if (error || (data && data.length > 0)) {
+    if (error) console.error("[admin] kept Sanity asset; couldn't check whether it is in use:", assetId, error.message);
+    return false;
+  }
   try {
     await getSanityWriteClient().delete(assetId);
+    return true;
   } catch (error) {
-    console.error("[admin] couldn't delete Sanity asset after a rejected upload:", assetId, error);
+    console.error("[admin] couldn't delete Sanity asset:", assetId, error);
+    return false;
   }
 }
 
@@ -137,11 +150,16 @@ export async function uploadMedia(
   }
 
   // 2. Same file already in the library? Sanity reuses the asset; link to the existing row.
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from("media")
     .select("id, alt_text")
     .eq("sanity_asset_id", asset._id)
     .maybeSingle();
+  if (lookupError) {
+    // We can't tell whether another row owns this file, so leave it in place.
+    console.error("[admin] duplicate check failed after upload:", asset._id, lookupError.message);
+    return fail("The image couldn't be checked against the library. Try again in a minute.");
+  }
   if (existing) return { ok: true, mediaId: existing.id, existing: true, altText: existing.alt_text };
 
   // 3. Checks that need Sanity's metadata. A rejected file leaves nothing behind.
@@ -149,11 +167,11 @@ export async function uploadMedia(
   const height = asset.metadata?.dimensions?.height ?? 0;
   const minWidth = minWidthFor(use.data);
   if (!(ALLOWED_TYPES as readonly string[]).includes(asset.mimeType) || width <= 0 || height <= 0) {
-    await deleteAsset(asset._id);
+    await deleteAssetIfUnreferenced(supabase, asset._id);
     return fail("Please fix the errors below.", { [fileField]: "Use a JPEG, PNG or WebP image" });
   }
   if (width < minWidth) {
-    await deleteAsset(asset._id);
+    await deleteAssetIfUnreferenced(supabase, asset._id);
     return fail("Please fix the errors below.", {
       [fileField]: `The image is ${width} px wide; this use needs at least ${minWidth} px`,
     });
@@ -175,18 +193,21 @@ export async function uploadMedia(
     .select("id")
     .single();
   if (error || !row) {
-    await deleteAsset(asset._id);
+    await deleteAssetIfUnreferenced(supabase, asset._id);
     return fail(userMessage(error, "The image couldn't be saved. Nothing was uploaded."));
   }
   return { ok: true, mediaId: row.id, existing: false };
 }
 
-/** Deletes a Sanity asset after its media row is gone; logs a failure for later clean-up (PRD 11.5). */
+/**
+ * After a media row is deleted: removes its Sanity file unless a new row
+ * already uses the same file again. Logs a failure for later clean-up (PRD 11.5).
+ */
 export async function deleteSanityAssetOrLog(supabase: SupabaseClient, assetId: string, mediaId: string) {
-  try {
-    await getSanityWriteClient().delete(assetId);
-  } catch (error) {
-    console.error("[admin] Sanity delete failed:", assetId, error);
+  const deleted = await deleteAssetIfUnreferenced(supabase, assetId);
+  if (!deleted) {
+    const { data: reused } = await supabase.from("media").select("id").eq("sanity_asset_id", assetId).limit(1);
+    if (reused && reused.length > 0) return; // re-uploaded meanwhile: the file is in use again
     await supabase.rpc("log_event", {
       p_action: "media.sanity_delete_failed",
       p_entity_type: "media",

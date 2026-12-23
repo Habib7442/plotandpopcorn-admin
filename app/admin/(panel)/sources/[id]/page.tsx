@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatIST } from "@/lib/format";
+import { must } from "@/lib/admin/db";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { SourceForm } from "../SourceForm";
@@ -12,11 +13,12 @@ import { deleteSource } from "../actions";
 
 type Props = PageProps<"/admin/sources/[id]">;
 
+const USES_SHOWN = 100;
+
 async function load(id: string) {
   if (!z.uuid().safeParse(id).success) return null;
   const supabase = await createClient();
-  const { data } = await supabase.from("source_library").select("*").eq("id", id).maybeSingle();
-  return data;
+  return must(await supabase.from("source_library").select("*").eq("id", id).maybeSingle(), "the source");
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -33,10 +35,14 @@ export default async function EditSourcePage({ params, searchParams }: Props) {
   if (!s) notFound();
 
   const supabase = await createClient();
-  const [{ data: posts }, { data: movies }] = await Promise.all([
-    supabase.from("post_sources").select("claim, posts(id, title, status)").eq("source_id", id).limit(50),
-    supabase.from("movie_sources").select("claim, movies(id, title, year)").eq("source_id", id).limit(50),
+  const [postRes, movieRes] = await Promise.all([
+    supabase.from("post_sources").select("claim, posts(id, title, status)", { count: "exact" }).eq("source_id", id).order("created_at", { ascending: false }).limit(USES_SHOWN),
+    supabase.from("movie_sources").select("claim, movies(id, title, year)", { count: "exact" }).eq("source_id", id).order("created_at", { ascending: false }).limit(USES_SHOWN),
   ]);
+  const posts = must(postRes, "where the source is used");
+  const movies = must(movieRes, "where the source is used");
+  const postTotal = postRes.count ?? 0;
+  const movieTotal = movieRes.count ?? 0;
   type PostUse = { claim: string; posts: { id: string; title: string; status: string } | null };
   type MovieUse = { claim: string; movies: { id: string; title: string; year: number } | null };
 
@@ -94,6 +100,11 @@ export default async function EditSourcePage({ params, searchParams }: Props) {
             ) : null,
           )}
         </ul>
+        {(postTotal > USES_SHOWN || movieTotal > USES_SHOWN) && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Showing the latest {USES_SHOWN} of each type ({postTotal} posts, {movieTotal} movies).
+          </p>
+        )}
       </section>
 
       {me.role === "admin" && (

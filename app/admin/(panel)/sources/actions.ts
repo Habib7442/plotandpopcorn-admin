@@ -59,8 +59,9 @@ export async function saveSource(_prev: FormState, formData: FormData): Promise<
     redirect(`/admin/sources/${data.id}?saved=1`);
   }
 
-  const { error } = await supabase.from("sources").update(row).eq("id", id);
+  const { data: updated, error } = await supabase.from("sources").update(row).eq("id", id).select("id").maybeSingle();
   if (error) return { status: "error", message: userMessage(error), values };
+  if (!updated) return { status: "error", message: "This source no longer exists, or you can't edit it.", values };
   revalidatePath("/admin/sources");
   revalidatePath(`/admin/sources/${id}`);
   return { status: "success", message: "Source saved." };

@@ -40,8 +40,9 @@ export async function updateMediaAction(_prev: FormState, formData: FormData): P
     return { status: "error", message: "Please fix the errors below.", fieldErrors: zodFieldErrors(parsed.error), values };
   }
   const supabase = await createClient();
-  const { error } = await supabase.from("media").update(parsed.data).eq("id", id);
+  const { data: updated, error } = await supabase.from("media").update(parsed.data).eq("id", id).select("id").maybeSingle();
   if (error) return { status: "error", message: userMessage(error), values };
+  if (!updated) return { status: "error", message: "This image no longer exists, or you can't edit it.", values };
   revalidatePath("/admin/media");
   revalidatePath(`/admin/media/${id}`);
   return { status: "success", message: "Image details saved." };
@@ -58,8 +59,14 @@ export async function deleteMediaAction(_prev: FormState, formData: FormData): P
   if (!m) return { status: "error", message: "This image no longer exists." };
   if (m.used_by > 0) return { status: "error", message: `This image is used ${m.used_by} time(s). Replace it on those items first.` };
 
-  const { error } = await supabase.from("media").delete().eq("id", id);
-  if (error) return { status: "error", message: userMessage(error, "Couldn't delete the image.") };
+  // The database refuses the delete while anything references the image
+  // (ON DELETE RESTRICT), even if a reference was added after the check above.
+  const { data: deleted, error } = await supabase.from("media").delete().eq("id", id).select("id").maybeSingle();
+  if (error) {
+    const inUse = error.code === "23503";
+    return { status: "error", message: inUse ? "This image is now in use. Replace it on those items first." : userMessage(error, "Couldn't delete the image.") };
+  }
+  if (!deleted) return { status: "error", message: "This image no longer exists, or you can't delete it." };
   await deleteSanityAssetOrLog(supabase, m.sanity_asset_id, id);
 
   revalidatePath("/admin/media");

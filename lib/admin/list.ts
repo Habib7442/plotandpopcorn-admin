@@ -38,5 +38,6 @@ export function listHref(base: string, sp: SearchParams, changes: Record<string,
 
 /** Escapes % and _ for an ILIKE pattern, and drops characters PostgREST's or() syntax treats specially. */
 export function likeTerm(q: string): string {
-  return q.replace(/[,()*"\\]/g, " ").replace(/[%_]/g, (c) => `\\${c}`).trim().slice(0, 100);
+  // Cut to length first, so the cut can't split an escape sequence.
+  return q.replace(/[,()*"\\]/g, " ").trim().slice(0, 100).replace(/[%_]/g, (c) => `\\${c}`);
 }

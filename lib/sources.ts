@@ -32,22 +32,37 @@ export function normalizeSourceUrl(input: string): string | null {
   if (url.protocol !== "https:" || !url.hostname.includes(".")) return null;
   url.hostname = url.hostname.toLowerCase();
   url.hash = "";
-  for (const key of [...url.searchParams.keys()]) {
-    if (key.toLowerCase().startsWith("utm_")) url.searchParams.delete(key);
+  // Always re-serialise the query the same way, whether or not anything was
+  // removed, so equivalent URLs normalise to the same string.
+  const params = new URLSearchParams(url.search);
+  for (const key of [...new Set(params.keys())]) {
+    if (key.toLowerCase().startsWith("utm_")) params.delete(key);
   }
+  const query = params.toString();
+  url.search = query ? `?${query}` : "";
   if (url.port === "443") url.port = "";
   return url.toString();
+}
+
+/** True for a parseable https:// URL with a dotted host (so out-of-range ports etc. fail). */
+export function isHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.includes(".") && !/\s/.test(value);
+  } catch {
+    return false;
+  }
 }
 
 export const httpsUrl = z
   .string()
   .trim()
   .max(2000, "Use at most 2,000 characters")
-  .refine((v) => /^https:\/\/[^\s/]+\.[^\s]+$/i.test(v), "Enter a full https:// address");
+  .refine(isHttpsUrl, "Enter a full https:// address");
 
 export const optionalHttpsUrl = z
   .string()
   .trim()
   .max(2000, "Use at most 2,000 characters")
-  .refine((v) => v === "" || /^https:\/\/[^\s/]+\.[^\s]+$/i.test(v), "Enter a full https:// address, or leave it empty")
+  .refine((v) => v === "" || isHttpsUrl(v), "Enter a full https:// address, or leave it empty")
   .transform((v) => (v === "" ? null : v));

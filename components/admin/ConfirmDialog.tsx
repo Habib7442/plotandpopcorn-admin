@@ -104,7 +104,8 @@ export function ConfirmDialog({
               Cancel
             </Button>
             {blocked ? (
-              <Button type="button" variant={danger ? "destructive" : "default"} className="h-9 px-4" disabled aria-disabled>
+              // A disabled submit button stops Enter in the text field from submitting the form.
+              <Button type="submit" variant={danger ? "destructive" : "default"} className="h-9 px-4" disabled aria-disabled>
                 {confirmLabel}
               </Button>
             ) : (

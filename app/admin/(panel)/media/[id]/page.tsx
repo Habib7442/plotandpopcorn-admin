@@ -6,6 +6,7 @@ import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatBytes, formatIST } from "@/lib/format";
 import { originLabel } from "@/lib/media";
+import { must } from "@/lib/admin/db";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { MediaThumb } from "@/components/admin/MediaThumb";
@@ -17,8 +18,7 @@ type Props = PageProps<"/admin/media/[id]">;
 async function load(id: string) {
   if (!z.uuid().safeParse(id).success) return null;
   const supabase = await createClient();
-  const { data } = await supabase.from("media_library").select("*").eq("id", id).maybeSingle();
-  return data;
+  return must(await supabase.from("media_library").select("*").eq("id", id).maybeSingle(), "the image");
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -28,29 +28,47 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 type Use = { kind: string; href: string; label: string; as: string };
+type Uses = { list: Use[]; total: number; shown: number };
 
-async function usesOf(id: string): Promise<Use[]> {
+const USES_SHOWN = 100;
+
+/** Where the image is used. Totals come from exact counts, so a long list is never shown as complete. */
+async function usesOf(id: string): Promise<Uses> {
   const supabase = await createClient();
   const [posts, movies, people] = await Promise.all([
-    supabase.from("posts").select("id, title, cover_media_id, og_image_id").or(`cover_media_id.eq.${id},og_image_id.eq.${id}`).limit(50),
+    supabase
+      .from("posts")
+      .select("id, title, cover_media_id, og_image_id", { count: "exact" })
+      .or(`cover_media_id.eq.${id},og_image_id.eq.${id}`)
+      .order("updated_at", { ascending: false })
+      .limit(USES_SHOWN),
     supabase
       .from("movies")
-      .select("id, title, year, poster_media_id, backdrop_media_id, og_image_id")
+      .select("id, title, year, poster_media_id, backdrop_media_id, og_image_id", { count: "exact" })
       .or(`poster_media_id.eq.${id},backdrop_media_id.eq.${id},og_image_id.eq.${id}`)
-      .limit(50),
-    supabase.from("people").select("id, name, image_media_id, og_image_id").or(`image_media_id.eq.${id},og_image_id.eq.${id}`).limit(50),
+      .order("updated_at", { ascending: false })
+      .limit(USES_SHOWN),
+    supabase
+      .from("people")
+      .select("id, name, image_media_id, og_image_id", { count: "exact" })
+      .or(`image_media_id.eq.${id},og_image_id.eq.${id}`)
+      .order("updated_at", { ascending: false })
+      .limit(USES_SHOWN),
   ]);
-  const out: Use[] = [];
-  for (const p of posts.data ?? []) out.push({ kind: "Post", href: `/admin/posts/${p.id}`, label: p.title, as: p.cover_media_id === id ? "cover" : "OG image" });
-  for (const m of movies.data ?? [])
-    out.push({
+  const list: Use[] = [];
+  for (const p of must(posts, "where the image is used") ?? [])
+    list.push({ kind: "Post", href: `/admin/posts/${p.id}`, label: p.title, as: p.cover_media_id === id ? "cover" : "OG image" });
+  for (const m of must(movies, "where the image is used") ?? [])
+    list.push({
       kind: "Movie",
       href: `/admin/movies/${m.id}`,
       label: `${m.title} (${m.year})`,
       as: m.poster_media_id === id ? "poster" : m.backdrop_media_id === id ? "backdrop" : "OG image",
     });
-  for (const pe of people.data ?? []) out.push({ kind: "Person", href: `/admin/people/${pe.id}`, label: pe.name, as: pe.image_media_id === id ? "photo" : "OG image" });
-  return out;
+  for (const pe of must(people, "where the image is used") ?? [])
+    list.push({ kind: "Person", href: `/admin/people/${pe.id}`, label: pe.name, as: pe.image_media_id === id ? "photo" : "OG image" });
+  const total = (posts.count ?? 0) + (movies.count ?? 0) + (people.count ?? 0);
+  return { list, total, shown: list.length };
 }
 
 export default async function EditMediaPage({ params, searchParams }: Props) {
@@ -126,13 +144,13 @@ export default async function EditMediaPage({ params, searchParams }: Props) {
 
       <section aria-labelledby="used-heading" className="space-y-3 border-t pt-6">
         <h2 id="used-heading" className="text-base font-semibold">
-          Used by ({uses.length})
+          Used by ({uses.total})
         </h2>
-        {uses.length === 0 ? (
+        {uses.total === 0 ? (
           <p className="text-sm text-muted-foreground">Not used by any post, movie or person.</p>
         ) : (
           <ul className="space-y-1.5 text-sm">
-            {uses.map((u) => (
+            {uses.list.map((u) => (
               <li key={`${u.href}-${u.as}`}>
                 {u.kind}:{" "}
                 <Link href={u.href} className="font-medium underline-offset-4 hover:underline">
@@ -142,6 +160,11 @@ export default async function EditMediaPage({ params, searchParams }: Props) {
               </li>
             ))}
           </ul>
+        )}
+        {uses.total > uses.shown && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Showing the {uses.shown} most recently changed of {uses.total} uses.
+          </p>
         )}
       </section>
 
