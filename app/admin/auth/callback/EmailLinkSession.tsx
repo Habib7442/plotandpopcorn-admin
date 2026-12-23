@@ -5,7 +5,7 @@ import Link from "next/link";
 import { NoticeBanner } from "@/components/admin/StatusBanner";
 import { completeEmailLink } from "./actions";
 
-type Status = "working" | "failed";
+type Status = "working" | "invalid" | "error";
 
 export function EmailLinkSession() {
   const [status, setStatus] = useState<Status>("working");
@@ -25,16 +25,17 @@ export function EmailLinkSession() {
 
     if (!accessToken || !refreshToken || fragment.has("error")) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL fragment
-      setStatus("failed");
+      setStatus("invalid");
       return;
     }
 
     completeEmailLink(accessToken, refreshToken, next)
       .then((result) => {
         if (result.ok) window.location.replace(result.next);
-        else setStatus("failed");
+        else setStatus(result.reason);
       })
-      .catch(() => setStatus("failed"));
+      // The request itself failed (network, server error): not the link's fault.
+      .catch(() => setStatus("error"));
   }, []);
 
   if (status === "working") {
@@ -44,7 +45,9 @@ export function EmailLinkSession() {
   return (
     <div className="space-y-4">
       <NoticeBanner tone="error">
-        This link has expired or was already used. Ask an admin to send a new invite, or reset your password.
+        {status === "invalid"
+          ? "This link has expired or was already used. Ask an admin to send a new invite, or reset your password."
+          : "We couldn't sign you in. Check your connection and open the link from your email again. If it keeps failing, reset your password."}
       </NoticeBanner>
       <p className="text-sm">
         <Link href="/admin/forgot-password" className="font-medium underline underline-offset-4">
