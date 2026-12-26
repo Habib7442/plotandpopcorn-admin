@@ -100,6 +100,10 @@ function schemaFor() {
       tracker_intro_md: optionalText(1000),
       roundup_status: z.enum(values(PAGE_STATUSES)),
       roundup_intro_md: optionalText(1000),
+      tracker_seo_title: z.string().trim().max(60, "Use at most 60 characters").transform((v) => v || null),
+      tracker_meta_description: z.string().trim().max(160, "Use at most 160 characters").transform((v) => v || null),
+      roundup_seo_title: z.string().trim().max(60, "Use at most 60 characters").transform((v) => v || null),
+      roundup_meta_description: z.string().trim().max(160, "Use at most 160 characters").transform((v) => v || null),
       imdb_id: z
         .string()
         .trim()
@@ -220,6 +224,10 @@ export async function saveMovie(_prev: FormState, formData: FormData): Promise<F
     tracker_intro_md: get("tracker_intro_md"),
     roundup_status: get("roundup_status") || "draft",
     roundup_intro_md: get("roundup_intro_md"),
+    tracker_seo_title: get("tracker_seo_title"),
+    tracker_meta_description: get("tracker_meta_description"),
+    roundup_seo_title: get("roundup_seo_title"),
+    roundup_meta_description: get("roundup_meta_description"),
     imdb_id: get("imdb_id"),
     tmdb_id: get("tmdb_id"),
     og_image_id: get("og_image_id"),
@@ -367,6 +375,10 @@ export async function saveMovie(_prev: FormState, formData: FormData): Promise<F
     tracker_intro_md: data.tracker_intro_md,
     roundup_status: data.roundup_status,
     roundup_intro_md: data.roundup_intro_md,
+    tracker_seo_title: data.tracker_seo_title,
+    tracker_meta_description: data.tracker_meta_description,
+    roundup_seo_title: data.roundup_seo_title,
+    roundup_meta_description: data.roundup_meta_description,
     imdb_id: data.imdb_id,
     tmdb_id: data.tmdb_id,
     seo_title: data.seo_title,

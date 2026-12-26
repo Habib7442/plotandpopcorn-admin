@@ -49,6 +49,10 @@ export type MovieValues = {
   tracker_intro_md: string;
   roundup_status: string;
   roundup_intro_md: string;
+  tracker_seo_title: string;
+  tracker_meta_description: string;
+  roundup_seo_title: string;
+  roundup_meta_description: string;
   imdb_id: string;
   tmdb_id: string;
   seo: SeoValues;
@@ -83,6 +87,10 @@ const LABELS: Record<string, string> = {
   tracker_intro_md: "Box office intro",
   roundup_status: "Reviews roundup page status",
   roundup_intro_md: "Roundup intro",
+  tracker_seo_title: "Box office page SEO title",
+  tracker_meta_description: "Box office page meta description",
+  roundup_seo_title: "Roundup page SEO title",
+  roundup_meta_description: "Roundup page meta description",
   imdb_id: "IMDb id",
   tmdb_id: "TMDB id",
   ...linkLabels(MOVIE_LINKS),
@@ -235,6 +243,40 @@ export function MovieForm({
           <SelectField label={LABELS.roundup_status} name="roundup_status" defaultValue={initial.roundup_status} error={e.roundup_status} options={PAGE_STATUSES} />
           <TextAreaField label={LABELS.tracker_intro_md} name="tracker_intro_md" rows={3} maxLength={1000} defaultValue={initial.tracker_intro_md} error={e.tracker_intro_md} hint="Own words, shown above the table." />
           <TextAreaField label={LABELS.roundup_intro_md} name="roundup_intro_md" rows={3} maxLength={1000} defaultValue={initial.roundup_intro_md} error={e.roundup_intro_md} />
+          <TextField
+            label={LABELS.tracker_seo_title}
+            name="tracker_seo_title"
+            maxLength={60}
+            defaultValue={initial.tracker_seo_title}
+            error={e.tracker_seo_title}
+            hint="Optional. Empty uses the automatic title, e.g. “{Title} box office collection day 5”, which updates with each new day."
+          />
+          <TextField
+            label={LABELS.roundup_seo_title}
+            name="roundup_seo_title"
+            maxLength={60}
+            defaultValue={initial.roundup_seo_title}
+            error={e.roundup_seo_title}
+            hint="Optional. Empty uses “{Title} review roundup: what critics say”."
+          />
+          <TextAreaField
+            label={LABELS.tracker_meta_description}
+            name="tracker_meta_description"
+            rows={2}
+            maxLength={160}
+            defaultValue={initial.tracker_meta_description}
+            error={e.tracker_meta_description}
+            hint="Optional. Empty uses an automatic line with the latest total."
+          />
+          <TextAreaField
+            label={LABELS.roundup_meta_description}
+            name="roundup_meta_description"
+            rows={2}
+            maxLength={160}
+            defaultValue={initial.roundup_meta_description}
+            error={e.roundup_meta_description}
+            hint="Optional. Empty uses an automatic line with the review count."
+          />
         </div>
       </Section>
 

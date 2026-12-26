@@ -128,6 +128,10 @@ async function EditMovieBody({ params, searchParams }: Props) {
           tracker_intro_md: m.tracker_intro_md ?? "",
           roundup_status: m.roundup_status,
           roundup_intro_md: m.roundup_intro_md ?? "",
+          tracker_seo_title: m.tracker_seo_title ?? "",
+          tracker_meta_description: m.tracker_meta_description ?? "",
+          roundup_seo_title: m.roundup_seo_title ?? "",
+          roundup_meta_description: m.roundup_meta_description ?? "",
           imdb_id: m.imdb_id ?? "",
           tmdb_id: m.tmdb_id ? String(m.tmdb_id) : "",
           seo: {

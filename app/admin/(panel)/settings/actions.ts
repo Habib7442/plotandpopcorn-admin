@@ -170,6 +170,7 @@ export async function deleteCategory(_prev: FormState, formData: FormData): Prom
 // ---------------------------------------------------------------------------
 
 const PLATFORM_FIELDS = ["name", "slug", "website_domain", "sort_order"];
+const RESERVED_PLATFORM_SLUGS = ["this-week", "week"];
 
 const platformSchema = z.object({
   name: z.string().trim().min(2, "Use at least 2 characters").max(60, "Use at most 60 characters"),
@@ -194,6 +195,10 @@ export async function savePlatform(_prev: FormState, formData: FormData): Promis
   if (!parsed.success) return { status: "error", message: "Please fix the errors below.", fieldErrors: zodFieldErrors(parsed.error), values };
   const s = slugOrError(parsed.data.slug, parsed.data.name);
   if ("error" in s) return { status: "error", message: "Please fix the errors below.", fieldErrors: { slug: s.error }, values };
+  // The platform page lives at /ott/{slug}; these are taken by the OTT week pages.
+  if (RESERVED_PLATFORM_SLUGS.includes(s.slug)) {
+    return { status: "error", message: "Please fix the errors below.", fieldErrors: { slug: "This slug is used by another page. Choose a different one." }, values };
+  }
 
   const supabase = await createClient();
   if (parsed.data.logo_media_id) {
@@ -208,12 +213,16 @@ export async function savePlatform(_prev: FormState, formData: FormData): Promis
   if (!id) {
     const { data, error } = await supabase.from("platforms").insert(row).select("id").single();
     if (error) return dup(error) ?? { status: "error", message: userMessage(error), values };
+    await queueRevalidate(supabase, [`/ott/${s.slug}`, "/sitemap.xml"]);
     revalidatePath("/admin/settings/platforms");
     redirect(`/admin/settings/platforms/${data.id}?saved=1`);
   }
+  const { data: before } = await supabase.from("platforms").select("slug").eq("id", id).maybeSingle();
   const { data: updated, error } = await supabase.from("platforms").update(row).eq("id", id).select("id").maybeSingle();
   if (error) return dup(error) ?? { status: "error", message: userMessage(error), values };
   if (!updated) return { status: "error", message: "This platform no longer exists.", values };
+  // Name and logo show on its page and in the OTT lists.
+  await queueRevalidate(supabase, [`/ott/${s.slug}`, ...(before && before.slug !== s.slug ? [`/ott/${before.slug}`] : []), "/ott/this-week", "/sitemap.xml"]);
   revalidatePath("/admin/settings/platforms");
   revalidatePath(`/admin/settings/platforms/${id}`);
   return { status: "success", message: "Platform saved." };
