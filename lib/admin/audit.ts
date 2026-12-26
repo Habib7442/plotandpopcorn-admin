@@ -9,16 +9,19 @@ const DIRECT: Record<string, string> = {
   redirects: "/admin/redirects/",
   categories: "/admin/settings/categories/",
   platforms: "/admin/settings/platforms/",
+  ott_releases: "/admin/ott/",
 };
 
 // Child rows link to their parent, using the parent id stored in the diff.
-const PARENT: Record<string, [string, string]> = {
+const PARENT: Record<string, [string, string, string?]> = {
   post_sources: ["post_id", "/admin/posts/"],
   post_movies: ["post_id", "/admin/posts/"],
   post_people: ["post_id", "/admin/posts/"],
   movie_sources: ["movie_id", "/admin/movies/"],
   movie_credits: ["movie_id", "/admin/movies/"],
   availability: ["movie_id", "/admin/movies/"],
+  box_office_entries: ["movie_id", "/admin/movies/", "/box-office"],
+  reviews: ["movie_id", "/admin/movies/", "/reviews"],
 };
 
 export const ENTITY_LABEL: Record<string, string> = {
@@ -41,6 +44,11 @@ export const ENTITY_LABEL: Record<string, string> = {
   profiles: "User",
   auth: "Sign-in",
   revalidate: "Revalidation",
+  box_office_entries: "Box office figure",
+  reviews: "Review line",
+  ott_releases: "OTT release",
+  editions: "Edition",
+  edition_items: "Edition pick",
 };
 
 type Diff = Record<string, unknown> | null;
@@ -58,7 +66,7 @@ export function entityHref(entityType: string, entityId: string | null, diff: Di
   const parent = PARENT[entityType];
   if (parent) {
     const id = fromDiff(diff, parent[0]);
-    if (id) return `${parent[1]}${id}`;
+    if (id) return `${parent[1]}${id}${parent[2] ?? ""}`;
   }
   if (entityType === "site_settings") return "/admin/settings";
   if (entityType === "profiles") return "/admin/settings/users";

@@ -2,7 +2,7 @@
 // (PRD 16): PUBLISH_BLOCKED:, LAST_ADMIN:, FORBIDDEN:, REDIRECT_CHAIN:. Show the text after the
 // colon; anything else gets a generic message and is logged on the server.
 
-const USER_FACING = ["PUBLISH_BLOCKED", "LAST_ADMIN", "FORBIDDEN", "REDIRECT_CHAIN"];
+const USER_FACING = ["PUBLISH_BLOCKED", "LAST_ADMIN", "FORBIDDEN", "REDIRECT_CHAIN", "BO_SOURCE", "BO_DATE", "OTT_SOURCE", "EDITION_LOCKED"];
 
 export function userMessage(error: unknown, fallback = "Something went wrong. Try again, or ask Habib to check the logs."): string {
   const message =

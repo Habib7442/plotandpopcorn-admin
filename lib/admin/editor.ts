@@ -10,7 +10,7 @@ import { slugify } from "./slug";
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export type PublicTable = "posts" | "movies" | "people";
-export type EntityType = "post" | "movie" | "person";
+export type EntityType = "post" | "movie" | "person" | "edition";
 
 // Same mapping as public.public_path() in the database.
 const PREFIX: Record<PublicTable, string> = { posts: "/news/", movies: "/movie/", people: "/people/" };

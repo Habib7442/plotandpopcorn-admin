@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { publicPath, siteOrigin } from "@/lib/admin/editor";
 import { ENTITY_LABEL, entityHref } from "@/lib/admin/audit";
 import { formatIST, todayIST } from "@/lib/format";
+import { addDays, dayLabel, shortDate } from "@/lib/admin/release";
 import { NoticeBanner } from "@/components/admin/StatusBanner";
 import { PageHeader, SectionLabel } from "@/components/admin/PageHeader";
 import { PageSkeleton } from "@/components/admin/PageSkeleton";
@@ -16,12 +17,6 @@ export const metadata: Metadata = { title: "Dashboard" };
 
 type PostRow = { id: string; title: string; slug: string; updated_at: string; publish_at: string | null; published_at: string | null };
 type Audit = { id: number; at: string; actor_id: string | null; actor_kind: string; action: string; entity_type: string; entity_id: string | null; summary: string | null; diff: Record<string, unknown> | null };
-
-const LATER = [
-  { label: "Box office to update", note: "Trackers missing yesterday's figures", phase: 2 },
-  { label: "OTT unconfirmed", note: "Next 7 days, not confirmed by the platform", phase: 2 },
-  { label: "Pending live rows", note: "Rows not yet live on trackers, roundups and charts", phase: 2 },
-];
 
 function Widget({ title, count, href, linkLabel, children, testId }: { title: string; count: number; href?: string; linkLabel?: string; children: React.ReactNode; testId: string }) {
   return (
@@ -47,7 +42,7 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className="text-muted-foreground">{children}</p>;
 }
 
-// PRD 8.1 Dashboard (Phase 1 widgets; box office and OTT ones arrive in Phase 2).
+// PRD 8.1 Dashboard.
 async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
   const [staff, params] = await Promise.all([requireStaff(), searchParams]);
   const firstName = staff.displayName.split(/\s+/)[0];
@@ -79,6 +74,43 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
     supabase.from("profiles").select("id, display_name"),
     siteOrigin(supabase),
   ]);
+
+  // Phase 2: box office to update, OTT unconfirmed, pending live rows.
+  const yesterday = addDays(today, -1);
+  const [trackersRes, ottUnconfirmed, pendingBo, pendingReviews, pendingOtt] = await Promise.all([
+    supabase
+      .from("movies")
+      .select("id, title, year, release_date_india")
+      .eq("status", "published")
+      .eq("tracker_status", "published")
+      .gte("release_date_india", addDays(today, -30))
+      .lte("release_date_india", yesterday)
+      .order("release_date_india", { ascending: false })
+      .limit(50),
+    supabase
+      .from("ott_releases")
+      .select("id, release_date, movies(title), platforms(name)", { count: "exact" })
+      .eq("confirmed", false)
+      .eq("date_precision", "day")
+      .gte("release_date", today)
+      .lte("release_date", addDays(today, 7))
+      .order("release_date")
+      .limit(5),
+    supabase.from("box_office_entries").select("id", { count: "exact", head: true }).eq("is_live", false),
+    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_live", false),
+    supabase.from("ott_releases").select("id", { count: "exact", head: true }).eq("is_live", false),
+  ]);
+  type Tracker = { id: string; title: string; year: number; release_date_india: string };
+  const trackers = (trackersRes.data ?? []) as Tracker[];
+  const lastRow = new Map<string, string>();
+  if (trackers.length) {
+    const { data } = await supabase.from("box_office_entries").select("movie_id, date").in("movie_id", trackers.map((m) => m.id)).eq("is_live", true).order("date", { ascending: false }).limit(5000);
+    for (const r of data ?? []) if (!lastRow.has(r.movie_id as string)) lastRow.set(r.movie_id as string, r.date as string);
+  }
+  const toUpdate = trackers.filter((m) => (lastRow.get(m.id) ?? "") < yesterday);
+  type OttDue = { id: string; release_date: string; movies: { title: string } | null; platforms: { name: string } | null };
+  const ottDue = (ottUnconfirmed.data ?? []) as unknown as OttDue[];
+  const pendingTotal = (pendingBo.count ?? 0) + (pendingReviews.count ?? 0) + (pendingOtt.count ?? 0);
 
   const failedRows = (failed.data ?? []) as PostRow[];
   const reasons = new Map<string, string>();
@@ -146,11 +178,17 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
               New movie
             </Link>
           </Button>
-          <Button variant="outline" className="h-9 px-4" disabled aria-disabled title="Arrives in Phase 2">
-            Add box office figure (Phase 2)
+          <Button asChild variant="outline" className="h-9 px-4">
+            <Link href="/admin/box-office" data-testid="quick-box-office">
+              <Plus aria-hidden="true" />
+              Add box office figure
+            </Link>
           </Button>
-          <Button variant="outline" className="h-9 px-4" disabled aria-disabled title="Arrives in Phase 2">
-            Add OTT release (Phase 2)
+          <Button asChild variant="outline" className="h-9 px-4">
+            <Link href="/admin/ott/new" data-testid="quick-new-ott">
+              <Plus aria-hidden="true" />
+              Add OTT release
+            </Link>
           </Button>
         </div>
       </section>
@@ -276,13 +314,59 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
               )}
             </Widget>
 
-            {LATER.map((w) => (
-              <section key={w.label} className="rounded-xl border border-dashed bg-background p-5">
-                <h2 className="text-sm font-medium">{w.label}</h2>
-                <p className="mt-2 text-xs text-muted-foreground">{w.note}</p>
-                <p className="mt-3 inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Arrives in Phase {w.phase}</p>
-              </section>
-            ))}
+            <Widget title="Box office to update" count={toUpdate.length} href="/admin/box-office" linkLabel="All trackers" testId="widget-box-office">
+              {toUpdate.length === 0 ? (
+                <Empty>Every live tracker has yesterday&apos;s figures.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {toUpdate.slice(0, 5).map((m) => (
+                    <li key={m.id}>
+                      <Link href={`/admin/movies/${m.id}/box-office`} className="font-medium underline-offset-4 hover:underline">
+                        {m.title} ({m.year})
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">Last live figure: {shortDate(lastRow.get(m.id) ?? null)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            <Widget title="OTT unconfirmed (next 7 days)" count={ottUnconfirmed.count ?? 0} href="/admin/ott?confirmed=0" linkLabel="This week's list" testId="widget-ott-unconfirmed">
+              {ottDue.length === 0 ? (
+                <Empty>Everything coming up is confirmed.</Empty>
+              ) : (
+                <ul className="space-y-2">
+                  {ottDue.map((o) => (
+                    <li key={o.id}>
+                      <Link href={`/admin/ott/${o.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {o.movies?.title ?? "Untitled"}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">
+                        {o.platforms?.name} · {dayLabel(o.release_date)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Widget>
+
+            <Widget title="Pending live rows" count={pendingTotal} testId="widget-pending-rows">
+              {pendingTotal === 0 ? (
+                <Empty>Nothing waiting to go live.</Empty>
+              ) : (
+                <ul className="space-y-1">
+                  <li>
+                    <Link href="/admin/box-office?status=pending" className="underline-offset-4 hover:underline">Box office figures</Link>: {pendingBo.count ?? 0}
+                  </li>
+                  <li>
+                    <Link href="/admin/reviews?status=pending" className="underline-offset-4 hover:underline">Review lines</Link>: {pendingReviews.count ?? 0}
+                  </li>
+                  <li>
+                    <Link href="/admin/ott" className="underline-offset-4 hover:underline">OTT releases</Link>: {pendingOtt.count ?? 0}
+                  </li>
+                </ul>
+              )}
+            </Widget>
           </div>
         </div>
 

@@ -400,9 +400,9 @@ export async function saveMovie(_prev: FormState, formData: FormData): Promise<F
   // Public refresh: the new and the old path when the slug changed.
   const wasLive = current?.status === "published";
   const refreshPublic = async () => {
-    const paths = [publicPath("movies", slug)];
-    if (current && current.slug !== slug) paths.push(publicPath("movies", current.slug));
-    await queueRevalidate(supabase, [...paths, "/", "/sitemap.xml"]);
+    const slugs = current && current.slug !== slug ? [slug, current.slug] : [slug];
+    const paths = slugs.flatMap((s) => [publicPath("movies", s), `/box-office/${s}`, `/reviews/${s}`]);
+    await queueRevalidate(supabase, [...paths, "/", "/box-office", "/reviews", "/sitemap.xml"]);
   };
 
   const childError = await saveChildren(supabase, movieId, credits, availability, sourceRows.rows, me.role === "admin");

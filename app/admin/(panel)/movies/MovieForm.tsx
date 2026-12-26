@@ -214,7 +214,22 @@ export function MovieForm({
         <SourceRows prefix="movie_sources" initial={initial.sources} errors={e} today={today} fieldOptions={MOVIE_SOURCE_FIELDS} />
       </Section>
 
-      <Section id="pages" title="9. Box office and roundup pages">
+      <Section
+        id="pages"
+        title="9. Box office and roundup pages"
+        description={
+          initial.id ? (
+            <>
+              Figures and review lines are added on their own pages:{" "}
+              <Link href={`/admin/movies/${initial.id}/box-office`} className="font-medium text-foreground underline underline-offset-4">Open box office tracker</Link>
+              {" · "}
+              <Link href={`/admin/movies/${initial.id}/reviews`} className="font-medium text-foreground underline underline-offset-4">Open reviews roundup</Link>
+            </>
+          ) : (
+            "Save the movie first, then add box office figures and review lines."
+          )
+        }
+      >
         <div className="grid gap-5 sm:grid-cols-2">
           <SelectField label={LABELS.tracker_status} name="tracker_status" defaultValue={initial.tracker_status} error={e.tracker_status} options={PAGE_STATUSES} />
           <SelectField label={LABELS.roundup_status} name="roundup_status" defaultValue={initial.roundup_status} error={e.roundup_status} options={PAGE_STATUSES} />
