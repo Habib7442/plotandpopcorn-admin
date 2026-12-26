@@ -8,7 +8,7 @@ import { must } from "@/lib/admin/db";
 import { siteOrigin } from "@/lib/admin/editor";
 import { MEDIA_COLUMNS, mediaItem } from "@/lib/admin/picker-items";
 import { isoToIst } from "@/lib/format";
-import { addDays, dayLabel, isFriday, sitePaths, weekLabel } from "@/lib/admin/release";
+import { addDays, dayLabel, isFriday, sitePaths, weekLabel, weekRangeText } from "@/lib/admin/release";
 import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import { EditorHeader } from "@/components/admin/editor/EditorHeader";
 import { NoticeBanner } from "@/components/admin/StatusBanner";
@@ -74,7 +74,7 @@ async function WeekBody({ params }: Props) {
         status={ed?.status ?? null}
         pickOptions={releases.map((r) => ({ value: r.id, label: `${r.movies?.title ?? "Untitled"} · ${r.platforms?.name ?? ""} · ${dayLabel(r.release_date)}` }))}
         initial={{
-          title: ed?.title ?? `New on OTT this week: ${weekLabel(week)}`,
+          title: ed?.title ?? `New on OTT this week: ${weekRangeText(week)}`,
           intro_md: ed?.intro_md ?? "",
           picks: (ed?.edition_items ?? []).filter((i) => i.ott_release_id).sort((a, b) => a.position - b.position).map((i) => i.ott_release_id!),
           publish_date: scheduledAt?.date ?? week,

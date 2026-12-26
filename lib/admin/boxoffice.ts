@@ -19,7 +19,17 @@ export type BoRow = {
   source_url: string;
 };
 
-export type BoDay = { date: string; day_number: number; daily: number | null; cumulative: number | null; pending: boolean };
+export type BoDay = {
+  date: string;
+  day_number: number;
+  daily: number | null;
+  /** A to-date figure as entered. */
+  cumulative: number | null;
+  /** The to-date total: entered, or computed from day figures while no day is missing (public prd 11.2). */
+  running: number | null;
+  runningComputed: boolean;
+  pending: boolean;
+};
 
 export type BoGroup = {
   key: string;
@@ -31,8 +41,8 @@ export type BoGroup = {
   source_publisher: string;
   source_url: string;
   days: BoDay[];
-  /** Running total to the last date: the latest cumulative figure plus any day figures after it. */
-  total: number;
+  /** The last day's running total; null when a missing day stops it. */
+  total: number | null;
   totalDate: string;
 };
 
@@ -56,14 +66,14 @@ export function computeTracker(rows: BoRow[]): BoGroup[] {
         source_publisher: r.source_publisher,
         source_url: r.source_url,
         days: [],
-        total: 0,
+        total: null,
         totalDate: r.date,
       };
       groups.set(key, g);
     }
     let day = g.days.find((d) => d.date === r.date);
     if (!day) {
-      day = { date: r.date, day_number: r.day_number, daily: null, cumulative: null, pending: false };
+      day = { date: r.date, day_number: r.day_number, daily: null, cumulative: null, running: null, runningComputed: false, pending: false };
       g.days.push(day);
     }
     if (r.is_cumulative) day.cumulative = Number(r.amount);
@@ -71,13 +81,26 @@ export function computeTracker(rows: BoRow[]): BoGroup[] {
     if (!r.is_live) day.pending = true;
   }
   for (const g of groups.values()) {
-    let total = 0;
+    // Same rule as the public tracker: an entered total wins; otherwise add the
+    // day's figure to the previous day's total, but only with no gap, and a run
+    // that starts after Day 1 has no computed total.
+    let prev: BoDay | null = null;
     for (const d of g.days) {
-      if (d.cumulative !== null) total = d.cumulative;
-      else if (d.daily !== null) total += d.daily;
+      if (d.cumulative !== null) {
+        d.running = d.cumulative;
+      } else if (d.daily !== null) {
+        const startsRun = prev === null && d.day_number <= 1;
+        const continues = prev !== null && prev.running !== null && d.day_number === prev.day_number + 1;
+        if (startsRun || continues) {
+          d.running = Math.round(((continues ? prev!.running! : 0) + d.daily) * 100) / 100;
+          d.runningComputed = true;
+        }
+      }
+      prev = d;
     }
-    g.total = Math.round(total * 100) / 100;
-    g.totalDate = g.days[g.days.length - 1]?.date ?? g.totalDate;
+    const last = g.days[g.days.length - 1];
+    g.total = last?.running ?? null;
+    g.totalDate = last?.date ?? g.totalDate;
   }
   // Estimates first, then makers' claims; within a kind, India before overseas before worldwide.
   const order = (v: string, list: string[]) => (list.indexOf(v) + 1 || 99);

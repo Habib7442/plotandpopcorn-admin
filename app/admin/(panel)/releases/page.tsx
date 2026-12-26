@@ -164,7 +164,7 @@ async function ReleasesBody({ searchParams }: PageProps<"/admin/releases">) {
           periodStart={start}
           status={ed?.status ?? null}
           initial={{
-            title: ed?.title ?? `New releases in ${monthLabel(month)}: theatres and OTT`,
+            title: ed?.title ?? `Movie and OTT release dates: ${monthLabel(month)}`,
             intro_md: ed?.intro_md ?? "",
             picks: [],
             publish_date: scheduledAt?.date ?? start,

@@ -272,8 +272,14 @@ function TrackerGroup({ g }: { g: BoGroup }) {
           <span className="text-muted-foreground"> · {g.source_publisher}</span>
         </p>
         <p className="text-sm tabular-nums">
-          Total <span className="font-semibold">{formatAmount(g.total, g.unit)}</span>
-          <span className="text-xs text-muted-foreground"> to {g.totalDate}</span>
+          {g.total === null ? (
+            <span className="text-xs text-muted-foreground">No total: a day is missing before {g.totalDate}</span>
+          ) : (
+            <>
+              Total <span className="font-semibold">{formatAmount(g.total, g.unit)}</span>
+              <span className="text-xs text-muted-foreground"> to {g.totalDate}</span>
+            </>
+          )}
         </p>
       </div>
       <table className="w-full text-sm">
@@ -294,7 +300,9 @@ function TrackerGroup({ g }: { g: BoGroup }) {
                 {d.pending && <span className="ml-1.5 text-xs text-warning">pending</span>}
               </td>
               <td className="px-3 py-1.5 text-right tabular-nums">{formatAmount(d.daily, g.unit)}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{formatAmount(d.cumulative, g.unit)}</td>
+              <td className={`px-3 py-1.5 text-right tabular-nums ${d.runningComputed ? "text-muted-foreground" : ""}`} title={d.runningComputed ? "Computed from day figures" : undefined}>
+                {formatAmount(d.running, g.unit)}
+              </td>
             </tr>
           ))}
         </tbody>

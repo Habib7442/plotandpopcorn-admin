@@ -122,6 +122,22 @@ export function weekLabel(friday: string): string {
   return `${dayMonth.format(toUtc(friday)).replace(" Sept", " Sep")} – ${dayMonthYear.format(toUtc(end)).replace(" Sept", " Sep")}`;
 }
 
+const longDM = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" });
+const longDMY = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+
+/**
+ * "1 to 7 January 2027", "26 December 2026 to 1 January 2027": the public
+ * site's wording for a week (public prd 9.10). Keep in step with the site's
+ * lib/site/week.ts weekRangeText().
+ */
+export function weekRangeText(friday: string): string {
+  const end = addDays(friday, 6);
+  const sameMonth = friday.slice(0, 7) === end.slice(0, 7);
+  const sameYear = friday.slice(0, 4) === end.slice(0, 4);
+  const first = sameMonth ? String(toUtc(friday).getUTCDate()) : sameYear ? longDM.format(toUtc(friday)) : longDMY.format(toUtc(friday));
+  return `${first} to ${longDMY.format(toUtc(end))}`;
+}
+
 export function dayLabel(date: string): string {
   return weekday.format(toUtc(date)).replace(" Sept", " Sep");
 }

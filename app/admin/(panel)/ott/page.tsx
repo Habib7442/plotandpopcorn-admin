@@ -30,11 +30,11 @@ type Row = {
   languages: string[];
   confirmed: boolean;
   is_live: boolean;
-  movies: { id: string; title: string; year: number } | null;
+  movies: { id: string; title: string; year: number; status: string } | null;
   platforms: { name: string } | null;
 };
 
-const SELECT = "id, release_date, date_precision, release_type, season_number, languages, confirmed, is_live, movies(id, title, year), platforms(name)";
+const SELECT = "id, release_date, date_precision, release_type, season_number, languages, confirmed, is_live, movies(id, title, year, status), platforms(name)";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // PRD 8.10: grouped by OTT week (Friday to Thursday, IST).
@@ -174,7 +174,18 @@ function OttTable({ rows, empty }: { rows: Row[]; empty: string }) {
                 <td data-label="Type" className={t.td}>{labelOf(OTT_TYPES, r.release_type)}</td>
                 <td data-label="Languages" className={t.td}>{r.languages.map(cap).join(", ")}</td>
                 <td data-label="Confirmed" className={t.td}>{r.confirmed ? "Yes" : <span className="text-warning">Expected</span>}</td>
-                <td data-label="Live" className={t.td}>{r.is_live ? <span className="text-success">Live</span> : <span className="text-muted-foreground">Pending</span>}</td>
+                <td data-label="Live" className={t.td}>
+                  {!r.is_live ? (
+                    <span className="text-muted-foreground">Pending</span>
+                  ) : r.movies && r.movies.status !== "published" ? (
+                    // The public view only shows rows whose movie is published (public prd 9.10).
+                    <Link href={`/admin/movies/${r.movies.id}`} className="text-warning underline underline-offset-4" title="Publish the movie page to show this release on the site">
+                      Live, but hidden: movie is {r.movies.status}
+                    </Link>
+                  ) : (
+                    <span className="text-success">Live</span>
+                  )}
+                </td>
                 <td className={t.tdActions}>
                   <div className="flex flex-wrap items-start gap-2">
                     <Link href={`/admin/ott/${r.id}`} className={`${t.rowLink} self-center`}>

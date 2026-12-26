@@ -34,6 +34,18 @@ function exactFirst(items: PickerItem[], q: string): PickerItem[] {
   return [...items.filter((i) => i.slug === s), ...items.filter((i) => i.slug !== s)];
 }
 
+/**
+ * Part of a slug ("harry-potter") matches the slug and, with spaces for
+ * hyphens, the name or title ("Harry Potter and the…").
+ */
+function slugFilter(query: string, nameColumn: string): string {
+  const q = query.toLowerCase();
+  if (!SLUG_RE.test(q)) return "";
+  let f = `,slug.ilike."%${likeTerm(q)}%"`;
+  if (q.includes("-")) f += `,${nameColumn}.ilike."%${likeTerm(q.replace(/-/g, " "))}%"`;
+  return f;
+}
+
 export async function searchPeople(q: string): Promise<PickerItem[]> {
   if (!(await getStaff())) return [];
   const query = clean(q);
@@ -41,7 +53,7 @@ export async function searchPeople(q: string): Promise<PickerItem[]> {
   const term = likeTerm(query);
   const supabase = await createClient();
   let filter = `name.ilike."%${term}%"`;
-  if (SLUG_RE.test(query.toLowerCase())) filter += `,slug.eq.${query.toLowerCase()}`;
+  filter += slugFilter(query, "name");
   const { data } = await supabase.from("people").select("id, name, slug, status").or(filter).order("name").limit(LIMIT);
   return exactFirst(
     (data ?? []).map((p) => ({ id: p.id, label: p.name, slug: p.slug, detail: p.status === "published" ? undefined : p.status })),
@@ -56,7 +68,7 @@ export async function searchMovies(q: string): Promise<PickerItem[]> {
   const term = likeTerm(query);
   const supabase = await createClient();
   let filter = `title.ilike."%${term}%",original_title.ilike."%${term}%"`;
-  if (SLUG_RE.test(query.toLowerCase())) filter += `,slug.eq.${query.toLowerCase()}`;
+  filter += slugFilter(query, "title");
   const { data } = await supabase
     .from("movies")
     .select("id, title, year, slug, kind, status")

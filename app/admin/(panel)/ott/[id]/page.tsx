@@ -10,6 +10,7 @@ import { ottWeekStart, weekLabel } from "@/lib/admin/release";
 import { PageSkeleton } from "@/components/admin/PageSkeleton";
 import { EditorHeader } from "@/components/admin/editor/EditorHeader";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { NoticeBanner } from "@/components/admin/StatusBanner";
 import { OttForm } from "../OttForm";
 import { deleteOtt } from "../actions";
 
@@ -27,7 +28,7 @@ type Ott = {
   note: string | null;
   is_live: boolean;
   updated_at: string;
-  movies: { id: string; title: string; year: number; slug: string } | null;
+  movies: { id: string; title: string; year: number; slug: string; status: string } | null;
   sources: { id: string; publisher: string; url: string } | null;
 };
 
@@ -37,7 +38,7 @@ async function load(id: string) {
   return must(
     await supabase
       .from("ott_releases")
-      .select("id, platform_id, release_date, date_precision, release_type, season_number, languages, confirmed, note, is_live, updated_at, movies(id, title, year, slug), sources(id, publisher, url)")
+      .select("id, platform_id, release_date, date_precision, release_type, season_number, languages, confirmed, note, is_live, updated_at, movies(id, title, year, slug, status), sources(id, publisher, url)")
       .eq("id", id)
       .maybeSingle(),
     "the OTT release",
@@ -72,6 +73,15 @@ async function EditOttBody({ params, searchParams }: Props) {
         updatedAt={o.updated_at}
         extra={week ? <Link href={`/admin/ott/weeks/${week}`} className="font-medium text-foreground underline underline-offset-4">Weekly edition</Link> : undefined}
       />
+      {o.movies && o.movies.status !== "published" && (
+        <NoticeBanner tone="info">
+          {o.is_live ? "This release is live but hidden on the site" : "This release will stay hidden on the site when you publish it"}: the movie page for{" "}
+          <Link href={`/admin/movies/${o.movies.id}`} className="font-medium underline underline-offset-4">
+            {o.movies.title}
+          </Link>{" "}
+          is {o.movies.status === "draft" ? "still a draft" : o.movies.status}. Publish the movie page to show it.
+        </NoticeBanner>
+      )}
       <OttForm
         platforms={list}
         initialState={sp.saved === "1" ? { status: "success", message: "OTT release saved." } : undefined}
