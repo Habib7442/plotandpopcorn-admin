@@ -25,7 +25,7 @@ async function UnusedImagesBody() {
   await requireAdminPage();
   const supabase = await createClient();
   const [{ data, error }, lastRun] = await Promise.all([
-    supabase.from("sanity_orphans").select("*").order("uploaded_at", { ascending: false, nullsFirst: false }).limit(500),
+    supabase.from("sanity_orphans").select("*").is("removed_at", null).order("uploaded_at", { ascending: false, nullsFirst: false }).limit(500),
     supabase.from("audit_log").select("at, summary").eq("action", "media.orphan_check").order("at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const rows = (data ?? []) as Orphan[];

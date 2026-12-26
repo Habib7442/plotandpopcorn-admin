@@ -112,7 +112,7 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
     supabase.from("mood_items").select("id", { count: "exact", head: true }).eq("is_live", false),
     supabase.from("chart_entries").select("id", { count: "exact", head: true }).eq("is_live", false),
     supabase.from("moods").select("id, name, mood_items(is_live, movies(status))").eq("status", "published"),
-    staff.role === "admin" ? supabase.from("sanity_orphans").select("asset_id", { count: "exact", head: true }) : Promise.resolve({ count: 0 }),
+    staff.role === "admin" ? supabase.from("sanity_orphans").select("asset_id", { count: "exact", head: true }).is("removed_at", null) : Promise.resolve({ count: 0, error: null }),
   ]);
   type Tracker = { id: string; title: string; year: number; release_date_india: string };
   const trackers = (trackersRes.data ?? []) as Tracker[];
@@ -137,6 +137,9 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
     .map((m) => ({ id: m.id, name: m.name, shown: m.mood_items.filter((i) => i.is_live && i.movies?.status === "published").length }))
     .filter((m) => m.shown < 5);
   const orphanCount = orphans.count ?? 0;
+  // A failed read must not look like a confirmed zero ("All clear", "Nothing waiting").
+  const attentionError = [needsMovie, brokenSources, ottHiddenRes, liveMoodsRes, orphans].some((r) => r.error);
+  const pendingError = [pendingBo, pendingReviews, pendingOtt, pendingMood, pendingChart].some((r) => r.error);
 
   const failedRows = (failed.data ?? []) as PostRow[];
   const reasons = new Map<string, string>();
@@ -165,7 +168,7 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
     .filter((m) => m.missing.length);
 
   const names = new Map((profiles.data ?? []).map((p) => [p.id as string, p.display_name as string]));
-  const anyError = [ready, scheduled, failed, publishedToday, activity].some((r) => r.error);
+  const anyError = [ready, scheduled, failed, publishedToday, activity].some((r) => r.error) || attentionError || pendingError;
 
   return (
     <div className="space-y-8">
@@ -316,8 +319,9 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
             </Widget>
 
             <Widget title="Needs attention" count={(needsMovie.data?.length ?? 0) + (brokenSources.count ?? 0) + ottHidden.length + thinMoods.length + (orphanCount ? 1 : 0)} testId="widget-attention">
+              {attentionError && <p className="mb-2 text-destructive">Some checks couldn&apos;t load, so this list may be incomplete.</p>}
               {(needsMovie.data ?? []).length === 0 && (brokenSources.data ?? []).length === 0 && ottHidden.length === 0 && thinMoods.length === 0 && orphanCount === 0 ? (
-                <Empty>All clear.</Empty>
+                attentionError ? null : <Empty>All clear.</Empty>
               ) : (
                 <ul className="space-y-2">
                   {(needsMovie.data ?? []).map((p) => (
@@ -410,8 +414,9 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
             </Widget>
 
             <Widget title="Pending live rows" count={pendingTotal} testId="widget-pending-rows">
+              {pendingError && <p className="mb-2 text-destructive">Some counts couldn&apos;t load.</p>}
               {pendingTotal === 0 ? (
-                <Empty>Nothing waiting to go live.</Empty>
+                pendingError ? null : <Empty>Nothing waiting to go live.</Empty>
               ) : (
                 <ul className="space-y-1">
                   <li>

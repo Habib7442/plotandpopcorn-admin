@@ -10,6 +10,8 @@ export const maxDuration = 60;
 type Asset = { id: string; url: string; filename: string | null; size: number | null; uploaded_at: string | null };
 
 const PAGE = 1000;
+/** Safety limit: 200 pages = 200,000 images. Past it the run fails rather than save a partial list. */
+const MAX_PAGES = 200;
 const QUERY = `*[_type == "sanity.imageAsset" && _id > $last] | order(_id) [0...${PAGE}] { "id": _id, url, "filename": originalFilename, size, "uploaded_at": _createdAt }`;
 
 export async function GET(request: Request) {
@@ -21,11 +23,19 @@ export async function GET(request: Request) {
   try {
     const sanity = getSanityWriteClient();
     let last = "";
-    for (let i = 0; i < 50; i++) {
+    let complete = false;
+    for (let i = 0; i < MAX_PAGES; i++) {
       const page = await sanity.fetch<Asset[]>(QUERY, { last });
       assets.push(...page);
-      if (page.length < PAGE) break;
+      if (page.length < PAGE) {
+        complete = true;
+        break;
+      }
       last = page[page.length - 1].id;
+    }
+    if (!complete) {
+      console.error(`[cron] Sanity asset list stopped at the ${MAX_PAGES}-page limit; the orphan list was not updated.`);
+      return NextResponse.json({ error: "Too many Sanity assets to list in one run" }, { status: 500 });
     }
   } catch (e) {
     console.error("[cron] Sanity asset list failed:", e);
