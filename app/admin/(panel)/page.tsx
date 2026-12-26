@@ -77,7 +77,7 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
 
   // Phase 2: box office to update, OTT unconfirmed, pending live rows.
   const yesterday = addDays(today, -1);
-  const [trackersRes, ottUnconfirmed, pendingBo, pendingReviews, pendingOtt] = await Promise.all([
+  const [trackersRes, ottUnconfirmed, pendingBo, pendingReviews, pendingOtt, ottHiddenRes] = await Promise.all([
     supabase
       .from("movies")
       .select("id, title, year, release_date_india")
@@ -99,6 +99,14 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
     supabase.from("box_office_entries").select("id", { count: "exact", head: true }).eq("is_live", false),
     supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_live", false),
     supabase.from("ott_releases").select("id", { count: "exact", head: true }).eq("is_live", false),
+    // Live OTT rows the public site hides because their movie isn't published (public prd N10).
+    supabase
+      .from("ott_releases")
+      .select("id, movie_id, movies!inner(title, year, status)")
+      .eq("is_live", true)
+      .neq("movies.status", "published")
+      .or(`release_date.gte.${addDays(today, -7)},release_date.is.null`)
+      .limit(200),
   ]);
   type Tracker = { id: string; title: string; year: number; release_date_india: string };
   const trackers = (trackersRes.data ?? []) as Tracker[];
@@ -110,6 +118,12 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
   const toUpdate = trackers.filter((m) => (lastRow.get(m.id) ?? "") < yesterday);
   type OttDue = { id: string; release_date: string; movies: { title: string } | null; platforms: { name: string } | null };
   const ottDue = (ottUnconfirmed.data ?? []) as unknown as OttDue[];
+  type OttHidden = { id: string; movie_id: string; movies: { title: string; year: number; status: string } };
+  const ottHidden = [
+    ...((ottHiddenRes.data ?? []) as unknown as OttHidden[])
+      .reduce((m, r) => m.set(r.movie_id, { ...r.movies, id: r.movie_id, rows: (m.get(r.movie_id)?.rows ?? 0) + 1 }), new Map<string, { id: string; title: string; year: number; status: string; rows: number }>())
+      .values(),
+  ];
   const pendingTotal = (pendingBo.count ?? 0) + (pendingReviews.count ?? 0) + (pendingOtt.count ?? 0);
 
   const failedRows = (failed.data ?? []) as PostRow[];
@@ -289,8 +303,8 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
               )}
             </Widget>
 
-            <Widget title="Needs attention" count={(needsMovie.data?.length ?? 0) + (brokenSources.count ?? 0)} testId="widget-attention">
-              {(needsMovie.data ?? []).length === 0 && (brokenSources.data ?? []).length === 0 ? (
+            <Widget title="Needs attention" count={(needsMovie.data?.length ?? 0) + (brokenSources.count ?? 0) + ottHidden.length} testId="widget-attention">
+              {(needsMovie.data ?? []).length === 0 && (brokenSources.data ?? []).length === 0 && ottHidden.length === 0 ? (
                 <Empty>All clear.</Empty>
               ) : (
                 <ul className="space-y-2">
@@ -308,6 +322,16 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
                         {s.publisher}
                       </Link>
                       <span className="block text-xs text-muted-foreground">Source link returned {s.last_status} on a live post</span>
+                    </li>
+                  ))}
+                  {ottHidden.slice(0, 5).map((m) => (
+                    <li key={m.id}>
+                      <Link href={`/admin/movies/${m.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {m.title} ({m.year})
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">
+                        {m.rows} live OTT {m.rows === 1 ? "release is" : "releases are"} hidden: the movie page is {m.status === "draft" ? "still a draft" : `${m.status}, not published`}
+                      </span>
                     </li>
                   ))}
                 </ul>
