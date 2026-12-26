@@ -30,9 +30,10 @@ type Review = {
   published_on: string | null;
   rating_value: number | null;
   rating_scale: number | null;
-  sentiment: string;
+  sentiment: string | null;
   verdict_line: string;
   quote: string | null;
+  youtube_id: string | null;
   is_live: boolean;
 };
 
@@ -68,7 +69,7 @@ async function RoundupBody({ params, searchParams }: Props) {
   const [res, origin] = await Promise.all([
     supabase
       .from("reviews")
-      .select("id, outlet, critic_name, url, published_on, rating_value, rating_scale, sentiment, verdict_line, quote, is_live")
+      .select("id, outlet, critic_name, url, published_on, rating_value, rating_scale, sentiment, verdict_line, quote, youtube_id, is_live")
       .eq("movie_id", id)
       .order("position")
       .order("created_at"),
@@ -90,7 +91,7 @@ async function RoundupBody({ params, searchParams }: Props) {
         published_on: editing.published_on ?? "",
         rating_value: editing.rating_value === null ? "" : String(Number(editing.rating_value)),
         rating_scale: editing.rating_scale === null ? "" : String(editing.rating_scale),
-        sentiment: editing.sentiment,
+        sentiment: editing.sentiment ?? "",
         verdict_line: editing.verdict_line,
         quote: editing.quote ?? "",
       }
@@ -132,7 +133,8 @@ async function RoundupBody({ params, searchParams }: Props) {
               {pending.map((p) => (
                 <li key={p.id}>
                   {p.outlet}
-                  {p.critic_name ? ` (${p.critic_name})` : ""}: {labelOf(SENTIMENTS, p.sentiment)}
+                  {p.critic_name ? ` (${p.critic_name})` : ""}: {p.sentiment ? labelOf(SENTIMENTS, p.sentiment) : "No sentiment"}
+                  {p.youtube_id ? " (video)" : ""}
                 </li>
               ))}
             </ul>
@@ -158,13 +160,18 @@ async function RoundupBody({ params, searchParams }: Props) {
                   <tr key={r.id} className={`${t.tr} ${editing?.id === r.id ? "bg-muted/40" : ""}`}>
                     <td className={`${t.tdTitle} font-medium`}>
                       <a href={r.url} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{r.outlet}</a>
+                      {r.youtube_id && <span className="ml-1.5 inline-flex rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">Video</span>}
                     </td>
                     <td data-label="Critic" className={t.td}>{r.critic_name ?? "—"}</td>
                     <td data-label="Score" className={`${t.td} whitespace-nowrap tabular-nums`}>
                       {r.rating_value !== null && r.rating_scale ? `${Number(r.rating_value)}/${r.rating_scale}` : "No score"}
                     </td>
                     <td data-label="Sentiment" className={t.td}>
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${SENTIMENT_TONE[r.sentiment]}`}>{labelOf(SENTIMENTS, r.sentiment)}</span>
+                      {r.sentiment ? (
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${SENTIMENT_TONE[r.sentiment]}`}>{labelOf(SENTIMENTS, r.sentiment)}</span>
+                      ) : (
+                        <span className="text-muted-foreground">Not stated</span>
+                      )}
                     </td>
                     <td data-label="Our summary" className={`${t.td} min-w-56`}>{r.verdict_line}</td>
                     <td data-label="Live" className={t.td}>{r.is_live ? <span className="text-success">Live</span> : <span className="text-muted-foreground">Pending</span>}</td>

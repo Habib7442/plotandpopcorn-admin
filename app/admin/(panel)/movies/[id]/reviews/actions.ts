@@ -8,12 +8,13 @@ import { createClient } from "@/lib/supabase/server";
 import { userMessage } from "@/lib/errors";
 import { formValues, zodFieldErrors, type FormState } from "@/lib/form";
 import { httpsUrl } from "@/lib/sources";
+import { youtubeId } from "@/lib/movies";
 import type { PasteState } from "@/lib/admin/paste";
 import { REVIEW_HEADER, SENTIMENTS, isDate, sharedRun, valuesOf, wordCount } from "@/lib/admin/release";
 import { loadMovieRef, logEvent, refreshRoundup, runPaste } from "@/lib/admin/release-db";
 
 const FIELDS = ["outlet", "critic_name", "url", "published_on", "rating_value", "rating_scale", "sentiment", "verdict_line", "quote"];
-const DUPLICATE = "This review is already on the list (same URL). Edit it instead";
+const DUPLICATE = "This review is already on the list (same URL or video). Edit it instead";
 
 const schema = z
   .object({
@@ -27,7 +28,7 @@ const schema = z
       .refine((v) => v === "" || /^\d{1,3}(\.\d{1,2})?$/.test(v), "Enter a number of at least 0 with at most 2 decimals")
       .transform((v) => (v === "" ? null : Number(v))),
     rating_scale: z.enum(["", "5", "10", "100"], { message: "Choose 5, 10, 100 or No score" }).transform((v) => (v === "" ? null : Number(v))),
-    sentiment: z.enum(valuesOf(SENTIMENTS), { message: "Choose a sentiment" }),
+    sentiment: z.enum(["", ...valuesOf(SENTIMENTS)], { message: "Choose a sentiment" }),
     verdict_line: z.string().trim().min(20, "Use at least 20 characters").max(200, "Use at most 200 characters"),
     quote: z
       .string()
@@ -40,7 +41,10 @@ const schema = z
     if (v.rating_value !== null && v.rating_scale === null) ctx.addIssue({ code: "custom", path: ["rating_scale"], message: "Choose what the score is out of" });
     if (v.rating_value !== null && v.rating_scale !== null && v.rating_value > v.rating_scale) ctx.addIssue({ code: "custom", path: ["rating_value"], message: `The score can't be more than ${v.rating_scale}` });
     if (v.quote && v.quote.toLowerCase() === v.verdict_line.toLowerCase()) ctx.addIssue({ code: "custom", path: ["quote"], message: "The quote must differ from our summary" });
-  });
+    // A YouTube link makes this a video review, where the sentiment may be left empty.
+    if (!v.sentiment && !youtubeId(v.url)) ctx.addIssue({ code: "custom", path: ["sentiment"], message: "Choose a sentiment (only video reviews can leave it empty)" });
+  })
+  .transform((v) => ({ ...v, sentiment: v.sentiment || null, youtube_id: youtubeId(v.url) }));
 
 function ids(formData: FormData) {
   const movieId = String(formData.get("movie_id") ?? "");
@@ -192,7 +196,7 @@ export async function pasteReviews(_prev: PasteState, formData: FormData): Promi
     header: REVIEW_HEADER,
     duplicateText: DUPLICATE,
     check: (r) => {
-      const parsed = schema.safeParse({ ...r, sentiment: r.sentiment.toLowerCase(), quote: "" });
+      const parsed = schema.safeParse({ ...r, sentiment: r.sentiment.trim().toLowerCase(), quote: "" });
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         return { error: `${issue.path.join(".") || "row"}: ${issue.message}` };
