@@ -45,6 +45,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: m ? `Box office: ${m.title} (${m.year})` : "Movie not found" };
 }
 
+const TABLE_LIMIT = 2000;
+const PAGE = 1000;
+
+/** Every figure of the movie, read in pages of 1,000 (the API's row cap). */
+async function loadEntries(supabase: Awaited<ReturnType<typeof createClient>>, movieId: string, oldestFirst: boolean): Promise<Entry[]> {
+  const out: Entry[] = [];
+  for (let from = 0; from < 50_000; from += PAGE) {
+    const res = await supabase
+      .from("box_office_entries")
+      .select("id, date, day_number, region, metric, language_version, amount, unit, kind, is_cumulative, is_live, note, updated_at, source_id, sources(id, publisher, url, source_type)")
+      .eq("movie_id", movieId)
+      .order("date", { ascending: oldestFirst })
+      .order("kind")
+      .order("region")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    const page = (must(res, "box office figures") ?? []) as unknown as Entry[];
+    out.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return out;
+}
+
 // PRD 8.8 Box office tracker editor
 async function TrackerBody({ params, searchParams }: Props) {
   const me = await requireStaff();
@@ -54,22 +77,13 @@ async function TrackerBody({ params, searchParams }: Props) {
   if (!m) notFound();
   const supabase = await createClient();
   const oldestFirst = param(sp, "sort") === "asc";
-  const [rowsRes, origin] = await Promise.all([
-    supabase
-      .from("box_office_entries")
-      .select("id, date, day_number, region, metric, language_version, amount, unit, kind, is_cumulative, is_live, note, updated_at, source_id, sources(id, publisher, url, source_type)")
-      .eq("movie_id", id)
-      .order("date", { ascending: oldestFirst })
-      .order("kind")
-      .order("region")
-      .limit(2000),
-    siteOrigin(supabase),
-  ]);
-  const entries = (must(rowsRes, "box office figures") ?? []) as unknown as Entry[];
+  const [entries, origin] = await Promise.all([loadEntries(supabase, id, oldestFirst), siteOrigin(supabase)]);
+  // All rows feed the preview, the pending count and Edit; only the table is cut.
   const rows: BoRow[] = entries.map((e) => ({ ...e, amount: Number(e.amount), source_publisher: e.sources?.publisher ?? "Unknown", source_url: e.sources?.url ?? "" }));
   const pending = entries.filter((e) => !e.is_live);
   const groups = computeTracker(rows);
   const editing = entries.find((e) => e.id === param(sp, "edit"));
+  const shown = entries.slice(0, TABLE_LIMIT);
   const trackerLive = m.status === "published" && m.tracker_status === "published";
   const liveUrl = `${origin}/box-office/${m.slug}`;
   const isAdmin = me.role === "admin";
@@ -144,6 +158,9 @@ async function TrackerBody({ params, searchParams }: Props) {
             </ul>
           </ConfirmDialog>
         )}
+        {entries.length > TABLE_LIMIT && (
+          <p className="text-xs text-muted-foreground">Showing the first {TABLE_LIMIT} of {entries.length} rows. The preview below uses all of them.</p>
+        )}
         <div className={t.tableWrap}>
           <table className={t.table}>
             <thead className={t.thead}>
@@ -163,7 +180,7 @@ async function TrackerBody({ params, searchParams }: Props) {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {entries.map((e) => {
+              {shown.map((e) => {
                 const name = `${e.date} ${labelOf(BO_REGIONS, e.region)} ${e.metric} ${e.kind === "makers_claim" ? "makers' claim" : "estimate"}${e.is_cumulative ? " total" : ""} from ${e.sources?.publisher ?? "source"}`;
                 return (
                   <tr key={e.id} className={`${t.tr} ${editing?.id === e.id ? "bg-muted/40" : ""}`}>

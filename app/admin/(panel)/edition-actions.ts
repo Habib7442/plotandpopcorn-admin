@@ -79,7 +79,7 @@ export async function saveEdition(_prev: FormState, formData: FormData): Promise
   if (!parsed.success || Object.keys(errors).length) return { status: "error", message: "Please fix the errors below.", fieldErrors: errors, values, at };
 
   const d = parsed.data;
-  const row: Record<string, unknown> = {
+  const fields = {
     title: d.title,
     intro_md: d.intro_md || null,
     seo_title: d.seo_title,
@@ -88,25 +88,35 @@ export async function saveEdition(_prev: FormState, formData: FormData): Promise
     canonical_url: d.canonical_url,
     schema_type: d.schema_type,
     noindex: d.noindex,
-    status,
   };
-  if (publishAt !== undefined) row.publish_at = publishAt;
 
+  // Order matters: fields first (status unchanged, a new edition starts as a
+  // draft), then the picks, and only then the status change. A publish never
+  // goes live before its picks are saved; a failed step stops with an error.
   let id = current?.id as string | undefined;
   if (id) {
-    const { error } = await supabase.from("editions").update(row).eq("id", id);
+    const { error } = await supabase.from("editions").update(fields).eq("id", id);
     if (error) return { status: "error", message: userMessage(error), values, at };
   } else {
-    const { data, error } = await supabase.from("editions").insert({ ...row, edition_type: type, period_start: start }).select("id").single();
+    const { data, error } = await supabase.from("editions").insert({ ...fields, edition_type: type, period_start: start, status: "draft" }).select("id").single();
     if (error) return { status: "error", message: error.code === "23505" ? "Someone else just started this edition. Reload the page." : userMessage(error), values, at };
     id = data.id as string;
   }
 
   if (type === "ott_week") {
     const { error: delError } = await supabase.from("edition_items").delete().eq("edition_id", id);
-    if (!delError && picks.length) {
-      await supabase.from("edition_items").insert(picks.map((p, i) => ({ edition_id: id, ott_release_id: p, position: i })));
+    if (delError) return { status: "error", message: `Saved, but the top picks couldn't be updated: ${userMessage(delError)} The status did not change.`, values, at };
+    if (picks.length) {
+      const { error: insError } = await supabase.from("edition_items").insert(picks.map((p, i) => ({ edition_id: id, ott_release_id: p, position: i })));
+      if (insError) return { status: "error", message: `Saved, but the top picks couldn't be saved: ${userMessage(insError)} The status did not change.`, values, at };
     }
+  }
+
+  if (status !== (current?.status ?? "draft") || publishAt !== undefined) {
+    const patch: Record<string, unknown> = { status };
+    if (publishAt !== undefined) patch.publish_at = publishAt;
+    const { error } = await supabase.from("editions").update(patch).eq("id", id);
+    if (error) return { status: "error", message: `Saved, but the status didn't change: ${userMessage(error)}`, values, at };
   }
 
   const path = editionPath(type, start);

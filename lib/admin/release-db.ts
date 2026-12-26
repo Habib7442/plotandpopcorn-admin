@@ -199,7 +199,15 @@ export async function runPaste<T>(opts: {
       added++;
     }
   }
-  if (added && opts.afterAdd) await opts.afterAdd(added);
+  // Rows are committed by now: a failing callback must not turn this into an
+  // error that invites a resubmit (and duplicate rows).
+  if (added && opts.afterAdd) {
+    try {
+      await opts.afterAdd(added);
+    } catch (e) {
+      console.error("[admin] paste afterAdd failed:", e);
+    }
+  }
   const failed = results.filter((r) => r.error);
   return {
     status: added ? "success" : "error",

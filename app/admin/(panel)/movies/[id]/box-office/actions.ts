@@ -169,7 +169,11 @@ export async function publishPendingFigures(_prev: FormState, formData: FormData
     .select("id");
   if (error) return { status: "error", message: userMessage(error) };
   const n = (data ?? []).length;
-  if (n === 0) return { status: "error", message: "These rows were already published, or were removed. Reload the page." };
+  if (n === 0) {
+    // A retry after a publish that committed: still refresh the public pages.
+    await refreshTracker(supabase, movie.slug);
+    return { status: "error", message: "These rows were already published, or were removed. Reload the page." };
+  }
   await logEvent(supabase, "live_rows", "movies", movieId, `Published ${n} box office ${n === 1 ? "row" : "rows"} for ${movie.title}`);
   await refreshTracker(supabase, movie.slug);
   revalidatePath(pagePath(movieId));
@@ -187,7 +191,12 @@ export async function deleteFigure(_prev: FormState, formData: FormData): Promis
   const movie = await loadMovieRef(supabase, movieId);
   const { data, error } = await supabase.from("box_office_entries").delete().eq("id", id).eq("movie_id", movieId).select("is_live").maybeSingle();
   if (error) return { status: "error", message: userMessage(error) };
-  if (!data) return { status: "error", message: "This figure no longer exists." };
+  if (!data) {
+    // A retry after a delete that committed: still refresh the public pages.
+    if (movie) await refreshTracker(supabase, movie.slug);
+    revalidatePath(pagePath(movieId));
+    return { status: "error", message: "This figure no longer exists." };
+  }
   if (data.is_live && movie) await refreshTracker(supabase, movie.slug);
   revalidatePath(pagePath(movieId));
   revalidatePath("/admin/box-office");

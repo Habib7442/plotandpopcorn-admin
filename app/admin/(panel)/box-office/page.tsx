@@ -18,6 +18,7 @@ import { OpenMovie } from "@/components/admin/OpenMovie";
 export const metadata: Metadata = { title: "Box office" };
 
 type MovieRow = { id: string; title: string; year: number; slug: string; release_date_india: string | null; tracker_status: string };
+const ID_BATCH = 150;
 type Stat = { dates: Set<string>; last: string; pending: number };
 
 // PRD 8.7: movies with at least one box office row or a tracker status set.
@@ -44,13 +45,15 @@ async function BoxOfficeBody({ searchParams }: PageProps<"/admin/box-office">) {
   }
   const ids = [...new Set([...stats.keys(), ...((publishedRes.data ?? []) as { id: string }[]).map((m) => m.id)])];
 
+  // The id filter goes in the URL, so ask in batches to stay under URL limits.
   let movies: MovieRow[] = [];
-  if (ids.length) {
-    let query = supabase.from("movies").select("id, title, year, slug, release_date_india, tracker_status").in("id", ids);
+  for (let i = 0; i < ids.length; i += ID_BATCH) {
+    let query = supabase.from("movies").select("id, title, year, slug, release_date_india, tracker_status").in("id", ids.slice(i, i + ID_BATCH));
     if (q) query = query.ilike("title", `%${likeTerm(q)}%`);
     if (status === "draft" || status === "published") query = query.eq("tracker_status", status);
-    movies = (must(await query.order("release_date_india", { ascending: false, nullsFirst: false }).limit(5000), "movies") ?? []) as MovieRow[];
+    movies.push(...((must(await query, "movies") ?? []) as MovieRow[]));
   }
+  movies.sort((a, b) => (b.release_date_india ?? "").localeCompare(a.release_date_india ?? "") || a.title.localeCompare(b.title));
   if (status === "pending") movies = movies.filter((m) => (stats.get(m.id)?.pending ?? 0) > 0);
   const total = movies.length;
   const shown = movies.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
