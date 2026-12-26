@@ -8,6 +8,7 @@ import { publicPath, siteOrigin } from "@/lib/admin/editor";
 import { ENTITY_LABEL, entityHref } from "@/lib/admin/audit";
 import { formatIST, todayIST } from "@/lib/format";
 import { addDays, dayLabel, shortDate } from "@/lib/admin/release";
+import { linkStatusText } from "@/lib/admin/link-check";
 import { NoticeBanner } from "@/components/admin/StatusBanner";
 import { PageHeader, SectionLabel } from "@/components/admin/PageHeader";
 import { PageSkeleton } from "@/components/admin/PageSkeleton";
@@ -77,7 +78,7 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
 
   // Phase 2: box office to update, OTT unconfirmed, pending live rows.
   const yesterday = addDays(today, -1);
-  const [trackersRes, ottUnconfirmed, pendingBo, pendingReviews, pendingOtt, ottHiddenRes] = await Promise.all([
+  const [trackersRes, ottUnconfirmed, pendingBo, pendingReviews, pendingOtt, ottHiddenRes, pendingMood, pendingChart, liveMoodsRes, orphans] = await Promise.all([
     supabase
       .from("movies")
       .select("id, title, year, release_date_india")
@@ -107,6 +108,11 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
       .neq("movies.status", "published")
       .or(`release_date.gte.${addDays(today, -7)},release_date.is.null`)
       .limit(200),
+    // Phase 3: mood picks and chart rows waiting to go live, published moods, unused Sanity images.
+    supabase.from("mood_items").select("id", { count: "exact", head: true }).eq("is_live", false),
+    supabase.from("chart_entries").select("id", { count: "exact", head: true }).eq("is_live", false),
+    supabase.from("moods").select("id, name, mood_items(is_live, movies(status))").eq("status", "published"),
+    staff.role === "admin" ? supabase.from("sanity_orphans").select("asset_id", { count: "exact", head: true }) : Promise.resolve({ count: 0 }),
   ]);
   type Tracker = { id: string; title: string; year: number; release_date_india: string };
   const trackers = (trackersRes.data ?? []) as Tracker[];
@@ -124,7 +130,13 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
       .reduce((m, r) => m.set(r.movie_id, { ...r.movies, id: r.movie_id, rows: (m.get(r.movie_id)?.rows ?? 0) + 1 }), new Map<string, { id: string; title: string; year: number; status: string; rows: number }>())
       .values(),
   ];
-  const pendingTotal = (pendingBo.count ?? 0) + (pendingReviews.count ?? 0) + (pendingOtt.count ?? 0);
+  const pendingTotal = (pendingBo.count ?? 0) + (pendingReviews.count ?? 0) + (pendingOtt.count ?? 0) + (pendingMood.count ?? 0) + (pendingChart.count ?? 0);
+  // Published moods that dropped under 5 picks the public page can show (a movie was unpublished, a pick was taken down).
+  type LiveMood = { id: string; name: string; mood_items: { is_live: boolean; movies: { status: string } | null }[] };
+  const thinMoods = ((liveMoodsRes.data ?? []) as unknown as LiveMood[])
+    .map((m) => ({ id: m.id, name: m.name, shown: m.mood_items.filter((i) => i.is_live && i.movies?.status === "published").length }))
+    .filter((m) => m.shown < 5);
+  const orphanCount = orphans.count ?? 0;
 
   const failedRows = (failed.data ?? []) as PostRow[];
   const reasons = new Map<string, string>();
@@ -303,8 +315,8 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
               )}
             </Widget>
 
-            <Widget title="Needs attention" count={(needsMovie.data?.length ?? 0) + (brokenSources.count ?? 0) + ottHidden.length} testId="widget-attention">
-              {(needsMovie.data ?? []).length === 0 && (brokenSources.data ?? []).length === 0 && ottHidden.length === 0 ? (
+            <Widget title="Needs attention" count={(needsMovie.data?.length ?? 0) + (brokenSources.count ?? 0) + ottHidden.length + thinMoods.length + (orphanCount ? 1 : 0)} testId="widget-attention">
+              {(needsMovie.data ?? []).length === 0 && (brokenSources.data ?? []).length === 0 && ottHidden.length === 0 && thinMoods.length === 0 && orphanCount === 0 ? (
                 <Empty>All clear.</Empty>
               ) : (
                 <ul className="space-y-2">
@@ -321,9 +333,32 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
                       <Link href={`/admin/sources/${s.id}`} className="font-medium underline-offset-4 hover:underline">
                         {s.publisher}
                       </Link>
-                      <span className="block text-xs text-muted-foreground">Source link returned {s.last_status} on a live post</span>
+                      <span className="block text-xs text-muted-foreground">Source link: {linkStatusText(s.last_status)}. Used on a published page.</span>
                     </li>
                   ))}
+                  {(brokenSources.count ?? 0) > (brokenSources.data ?? []).length && (
+                    <li>
+                      <Link href="/admin/sources?broken=1" className="text-xs font-medium underline-offset-4 hover:underline">
+                        All {brokenSources.count} sources with link problems
+                      </Link>
+                    </li>
+                  )}
+                  {thinMoods.map((m) => (
+                    <li key={m.id}>
+                      <Link href={`/admin/moods/${m.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {m.name}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">Published mood showing {m.shown} of the 5 picks it needs</span>
+                    </li>
+                  ))}
+                  {orphanCount > 0 && (
+                    <li>
+                      <Link href="/admin/media/unused" className="font-medium underline-offset-4 hover:underline">
+                        Unused Sanity images
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">{orphanCount} image {orphanCount === 1 ? "file has" : "files have"} no media library row</span>
+                    </li>
+                  )}
                   {ottHidden.slice(0, 5).map((m) => (
                     <li key={m.id}>
                       <Link href={`/admin/movies/${m.id}`} className="font-medium underline-offset-4 hover:underline">
@@ -387,6 +422,12 @@ async function DashboardPageBody({ searchParams }: PageProps<"/admin">) {
                   </li>
                   <li>
                     <Link href="/admin/ott" className="underline-offset-4 hover:underline">OTT releases</Link>: {pendingOtt.count ?? 0}
+                  </li>
+                  <li>
+                    <Link href="/admin/moods" className="underline-offset-4 hover:underline">Mood picks</Link>: {pendingMood.count ?? 0}
+                  </li>
+                  <li>
+                    <Link href="/admin/songs#weeks" className="underline-offset-4 hover:underline">Chart rows</Link>: {pendingChart.count ?? 0}
                   </li>
                 </ul>
               )}

@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/format";
 import { SOURCE_TYPES, sourceTypeLabel } from "@/lib/sources";
 import * as t from "@/lib/admin/table";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { isLinkOk, linkStatusText } from "@/lib/admin/link-check";
 import { FilterBar, FilterInput, FilterSelect } from "@/components/admin/FilterBar";
 import { Pagination } from "@/components/admin/Pagination";
 import { NoticeBanner } from "@/components/admin/StatusBanner";
@@ -117,8 +118,8 @@ async function SourcesPageBody({ searchParams }: PageProps<"/admin/sources">) {
                 <td data-label="Used by" className={`${t.td} tabular-nums`}>{s.used_by}</td>
                 <td data-label="Last link check" className={`${t.td} md:whitespace-nowrap`}>
                   {s.last_checked_at ? (
-                    <span className={s.last_status && s.last_status >= 200 && s.last_status < 300 ? "" : "text-destructive"}>
-                      {s.last_status ?? "No response"} · {formatDate(s.last_checked_at)}
+                    <span className={isLinkOk(s.last_status) ? "" : "text-destructive"}>
+                      {linkStatusText(s.last_status)} · {formatDate(s.last_checked_at)}
                     </span>
                   ) : (
                     <span className="text-muted-foreground">Not checked</span>

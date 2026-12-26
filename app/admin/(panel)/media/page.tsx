@@ -35,7 +35,7 @@ type Row = {
 
 // PRD 8.16 Media library
 async function MediaPageBody({ searchParams }: PageProps<"/admin/media">) {
-  await requireStaff();
+  const me = await requireStaff();
   const sp = await searchParams;
   const q = param(sp, "q");
   const origin = param(sp, "origin");
@@ -65,12 +65,19 @@ async function MediaPageBody({ searchParams }: PageProps<"/admin/media">) {
         title="Media"
         description="Image files are stored in Sanity; alt text, origin, credit and licence live here."
         actions={
-          <Button asChild className="h-9 px-4">
-            <Link href="/admin/media/new" data-testid="upload-new-media">
-              <Upload className="size-4" aria-hidden="true" />
-              Upload image
-            </Link>
-          </Button>
+          <>
+            {me.role === "admin" && (
+              <Button asChild variant="outline" className="h-9 px-4">
+                <Link href="/admin/media/unused">Unused Sanity images</Link>
+              </Button>
+            )}
+            <Button asChild className="h-9 px-4">
+              <Link href="/admin/media/new" data-testid="upload-new-media">
+                <Upload className="size-4" aria-hidden="true" />
+                Upload image
+              </Link>
+            </Button>
+          </>
         }
       />
 

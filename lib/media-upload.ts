@@ -84,7 +84,7 @@ function safeFileName(name: string): string {
  * have recorded it in the meantime; in that case (or if we can't tell) the
  * file is kept. Returns true when the asset was deleted.
  */
-async function deleteAssetIfUnreferenced(supabase: SupabaseClient, assetId: string): Promise<boolean> {
+export async function deleteAssetIfUnreferenced(supabase: SupabaseClient, assetId: string): Promise<boolean> {
   const { data, error } = await supabase.from("media").select("id").eq("sanity_asset_id", assetId).limit(1);
   if (error || (data && data.length > 0)) {
     if (error) console.error("[admin] kept Sanity asset; couldn't check whether it is in use:", assetId, error.message);
