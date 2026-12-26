@@ -140,6 +140,7 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
 
   const movieIds = readRows(formData, "post_movies").map((r) => r.movie_id).filter(isUuid);
   const personIds = readRows(formData, "post_people").map((r) => r.person_id).filter(isUuid);
+  const moodIds = [...new Set(formData.getAll("mood_ids").map(String).filter(isUuid))];
   const sources = parseSourceRows(readRows(formData, "sources"), "sources");
   Object.assign(errors, sources.errors);
 
@@ -302,7 +303,7 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
     }
   }
 
-  const childError = await saveChildren(supabase, postId, movieIds, personIds, sources.rows);
+  const childError = await saveChildren(supabase, postId, movieIds, personIds, moodIds, sources.rows);
   if (childError) {
     if (wasLive && !takeDown) await refreshPublic(); // the live page's main fields did change
     if (!id) redirect(`/admin/posts/${postId}?saved=partial`);
@@ -352,7 +353,7 @@ export async function savePost(_prev: FormState, formData: FormData): Promise<Fo
   return { status: "success", message: SUCCESS_TEXT[intent] ?? "Saved.", liveUrl: isLive ? await liveUrl(supabase, "posts", slug) : undefined, at };
 }
 
-async function saveChildren(supabase: Supabase, postId: string, movieIds: string[], personIds: string[], sources: ReturnType<typeof parseSourceRows>["rows"]): Promise<string | null> {
+async function saveChildren(supabase: Supabase, postId: string, movieIds: string[], personIds: string[], moodIds: string[], sources: ReturnType<typeof parseSourceRows>["rows"]): Promise<string | null> {
   // Sources first: insert new rows before deleting removed ones (last-source guard).
   let ids: Map<string, string>;
   try {
@@ -397,6 +398,21 @@ async function saveChildren(supabase: Supabase, postId: string, movieIds: string
     [...new Set(personIds)].map((person_id) => ({ id: byPerson.get(person_id) ?? null, person_id })),
   );
   if (pp.error) return "the linked people couldn't be saved.";
+
+  // Mood tags: add the new ones, remove the unticked ones.
+  const { data: currentMoods, error: moErr } = await supabase.from("post_moods").select("id, mood_id").eq("post_id", postId);
+  if (moErr) return "the mood tags couldn't be read.";
+  const have = new Set((currentMoods ?? []).map((m) => m.mood_id as string));
+  const drop = (currentMoods ?? []).filter((m) => !moodIds.includes(m.mood_id as string)).map((m) => m.id as string);
+  const add = moodIds.filter((m) => !have.has(m)).map((mood_id) => ({ post_id: postId, mood_id }));
+  if (drop.length) {
+    const { error } = await supabase.from("post_moods").delete().in("id", drop);
+    if (error) return "the mood tags couldn't be saved.";
+  }
+  if (add.length) {
+    const { error } = await supabase.from("post_moods").insert(add);
+    if (error) return "the mood tags couldn't be saved.";
+  }
   return null;
 }
 

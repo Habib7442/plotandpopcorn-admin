@@ -9,11 +9,11 @@ import { slugify } from "./slug";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-export type PublicTable = "posts" | "movies" | "people";
-export type EntityType = "post" | "movie" | "person" | "edition";
+export type PublicTable = "posts" | "movies" | "people" | "moods";
+export type EntityType = "post" | "movie" | "person" | "edition" | "mood";
 
 // Same mapping as public.public_path() in the database.
-const PREFIX: Record<PublicTable, string> = { posts: "/news/", movies: "/movie/", people: "/people/" };
+const PREFIX: Record<PublicTable, string> = { posts: "/news/", movies: "/movie/", people: "/people/", moods: "/mood/" };
 
 export function publicPath(table: PublicTable, slug: string): string {
   return `${PREFIX[table]}${slug}`;
@@ -31,7 +31,10 @@ export async function liveUrl(supabase: Supabase, table: PublicTable, slug: stri
 }
 
 /** Makes `base` unique in `table` by adding -2, -3… Returns null if it can't. */
-export async function uniqueSlug(supabase: Supabase, table: PublicTable, base: string, excludeId?: string): Promise<string | null> {
+/** Tables with a unique slug column. */
+export type SlugTable = PublicTable | "songs";
+
+export async function uniqueSlug(supabase: Supabase, table: SlugTable, base: string, excludeId?: string): Promise<string | null> {
   const root = slugify(base).slice(0, 74).replace(/-+$/, "") || "item";
   const padded = root.length < 3 ? `${root}-item` : root;
   const { data, error } = await supabase.from(table).select("id, slug").like("slug", `${padded}%`).limit(200);
@@ -46,7 +49,7 @@ export async function uniqueSlug(supabase: Supabase, table: PublicTable, base: s
 }
 
 /** True when another row in `table` already uses `slug`. */
-export async function slugTaken(supabase: Supabase, table: PublicTable, slug: string, excludeId?: string): Promise<boolean> {
+export async function slugTaken(supabase: Supabase, table: SlugTable, slug: string, excludeId?: string): Promise<boolean> {
   let q = supabase.from(table).select("id").eq("slug", slug);
   if (excludeId) q = q.neq("id", excludeId);
   const { data } = await q.limit(1);

@@ -111,6 +111,16 @@ export function isFriday(date: string): boolean {
   return isDate(date) && toUtc(date).getUTCDay() === 5;
 }
 
+/** Songs and chart weeks start on a Monday (PRD 9.9 editions.period_start). */
+export function songsWeekStart(date: string): string {
+  const dow = toUtc(date).getUTCDay(); // 0 Sun … 1 Mon
+  return addDays(date, -((dow - 1 + 7) % 7));
+}
+
+export function isMonday(date: string): boolean {
+  return isDate(date) && toUtc(date).getUTCDay() === 1;
+}
+
 const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 const dayMonthYear = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
@@ -171,6 +181,7 @@ export const sitePaths = {
   tracker: (slug: string) => `/box-office/${slug}`,
   roundup: (slug: string) => `/reviews/${slug}`,
   ottWeek: (friday: string) => `/ott/week/${friday}`,
+  songsWeek: (monday: string) => `/songs/week/${monday}`,
   releasesMonth: (month: string) => `/releases/${monthLabel(month).toLowerCase().replace(" ", "-")}`,
 };
 

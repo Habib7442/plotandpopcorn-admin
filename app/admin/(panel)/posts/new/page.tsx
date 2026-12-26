@@ -17,6 +17,7 @@ async function NewPostBody() {
       categories={ctx.categories}
       languages={ctx.languages}
       allowlist={ctx.allowlist}
+      moods={ctx.moods}
       revisions={[]}
       previewCount={0}
       today={todayIST()}
@@ -36,6 +37,7 @@ async function NewPostBody() {
         top_embed_url: "",
         movies: [],
         people: [],
+        mood_ids: [],
         verdict_md: "",
         where_to_watch_note: "",
         cover: null,

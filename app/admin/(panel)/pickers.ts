@@ -86,6 +86,42 @@ export async function searchMovies(q: string): Promise<PickerItem[]> {
   );
 }
 
+/** PRD 8.14: homepage slots point only at published posts. */
+export async function searchPublishedPosts(q: string): Promise<PickerItem[]> {
+  if (!(await getStaff())) return [];
+  const query = clean(q);
+  const supabase = await createClient();
+  let req = supabase.from("posts").select("id, title, slug, published_at").eq("status", "published");
+  if (query) {
+    const term = likeTerm(query);
+    req = req.or(`title.ilike."%${term}%",slug.ilike."%${term}%"`);
+  }
+  const { data } = await req.order("published_at", { ascending: false }).limit(LIMIT);
+  return (data ?? []).map((p) => ({ id: p.id, label: p.title, slug: p.slug, detail: p.published_at ? String(p.published_at).slice(0, 10) : undefined }));
+}
+
+/** PRD 8.13: songs for chart rows and edition picks. */
+export async function searchSongs(q: string): Promise<PickerItem[]> {
+  if (!(await getStaff())) return [];
+  const query = clean(q);
+  if (!query) return [];
+  const term = likeTerm(query);
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("songs")
+    .select("id, title, slug, singers, movies(title, year)")
+    .or(`title.ilike."%${term}%",slug.ilike."%${term}%"`)
+    .order("updated_at", { ascending: false })
+    .limit(LIMIT);
+  return exactFirst(
+    (data ?? []).map((s) => {
+      const movie = s.movies as unknown as { title: string; year: number } | null;
+      return { id: s.id, label: s.title, slug: s.slug, detail: [movie ? `${movie.title} (${movie.year})` : null, (s.singers as string[]).slice(0, 2).join(", ")].filter(Boolean).join(" · ") || undefined };
+    }),
+    query,
+  );
+}
+
 export async function searchMedia(q: string): Promise<PickerItem[]> {
   if (!(await getStaff())) return [];
   const query = clean(q);

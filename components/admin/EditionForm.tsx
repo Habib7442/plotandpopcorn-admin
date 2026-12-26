@@ -24,7 +24,7 @@ const LABELS: Record<string, string> = {
   ...SEO_LABELS,
 };
 
-/** Weekly OTT edition (PRD 8.10) and month edition (PRD 8.11). */
+/** Weekly OTT edition (PRD 8.10), songs week edition (8.13) and month edition (8.11). */
 export function EditionForm({
   editionType,
   periodStart,
@@ -32,11 +32,11 @@ export function EditionForm({
   initial,
   pickOptions,
 }: {
-  editionType: "ott_week" | "releases_month";
+  editionType: "ott_week" | "songs_week" | "releases_month";
   periodStart: string;
   status: string | null;
   initial: EditionValues;
-  /** Releases of the week, for Top picks (weekly only). */
+  /** Releases or charted songs of the week, for Top picks (weekly only). */
   pickOptions?: { value: string; label: string }[];
 }) {
   const { state, onSubmit, onKeyDown, pending } = useEditorForm(saveEdition);
@@ -72,9 +72,9 @@ export function EditionForm({
       </Section>
 
       {pickOptions && (
-        <Section id="picks" title="2. Top picks" description="Optional, up to 5, in order. Only releases with an exact day in this week can be picked.">
+        <Section id="picks" title="2. Top picks" description={`Optional, up to 5, in order. ${editionType === "songs_week" ? "Only songs on a chart this week can be picked." : "Only releases with an exact day in this week can be picked."}`}>
           {pickOptions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No releases in this week yet.</p>
+            <p className="text-sm text-muted-foreground">{editionType === "songs_week" ? "No chart positions for this week yet." : "No releases in this week yet."}</p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               {Array.from({ length: 5 }, (_, i) => (
@@ -97,7 +97,7 @@ export function EditionForm({
       </Section>
 
       {!live && (
-        <Section id="schedule" title={pickOptions ? "4. Schedule" : "3. Schedule"} description="Only for Schedule. Weekly editions usually go live on the Friday at 00:05 IST.">
+        <Section id="schedule" title={pickOptions ? "4. Schedule" : "3. Schedule"} description={`Only for Schedule. ${editionType === "songs_week" ? "Songs editions usually go live on the Monday." : "Weekly editions usually go live on the Friday at 00:05 IST."}`}>
           <div className="grid gap-4 sm:grid-cols-2">
             <DateField label={LABELS.publish_date} name="publish_date" defaultValue={initial.publish_date} error={e.publish_date} />
             <TextField label={LABELS.publish_time} name="publish_time" defaultValue={initial.publish_time} error={e.publish_time} placeholder="HH:MM" inputMode="numeric" hint="24-hour, IST." />

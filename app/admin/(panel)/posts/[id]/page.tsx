@@ -56,7 +56,7 @@ async function EditPostBody({ params, searchParams }: Props) {
   if (!p) notFound();
 
   const supabase = await createClient();
-  const [ctx, movieRes, peopleRes, sourceRes, revRes, previewRes, url] = await Promise.all([
+  const [ctx, movieRes, peopleRes, sourceRes, revRes, previewRes, url, moodRes] = await Promise.all([
     loadPostContext(),
     supabase.from("post_movies").select("is_primary, movies(id, title, year, slug, status)").eq("post_id", id).order("created_at"),
     supabase.from("post_people").select("people(id, name, slug, status)").eq("post_id", id).order("created_at"),
@@ -64,9 +64,11 @@ async function EditPostBody({ params, searchParams }: Props) {
     supabase.from("post_revisions").select("id, created_at, title, answer_line, body_md, status, profiles(display_name)").eq("post_id", id).order("created_at", { ascending: false }).limit(20),
     supabase.from("preview_tokens").select("id", { count: "exact", head: true }).eq("entity_type", "post").eq("entity_id", id).is("revoked_at", null).gt("expires_at", new Date().toISOString()),
     liveUrl(supabase, "posts", p.slug),
+    supabase.from("post_moods").select("mood_id").eq("post_id", id),
   ]);
   const movies = ((must(movieRes, "linked movies") ?? []) as unknown as LinkedMovie[]).sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
   const people = (must(peopleRes, "linked people") ?? []) as unknown as LinkedPerson[];
+  const moodIds = ((must(moodRes, "mood tags") ?? []) as { mood_id: string }[]).map((r) => r.mood_id);
   const sources = (must(sourceRes, "sources") ?? []) as unknown as PostSource[];
   const revRows = (must(revRes, "the history") ?? []) as unknown as RevisionRow[];
 
@@ -102,6 +104,7 @@ async function EditPostBody({ params, searchParams }: Props) {
         categories={ctx.categories}
         languages={ctx.languages.includes(p.language) ? ctx.languages : [...ctx.languages, p.language]}
         allowlist={ctx.allowlist}
+        moods={ctx.moods}
         revisions={revisions}
         previewCount={previewRes.count ?? 0}
         today={todayIST()}
@@ -122,6 +125,7 @@ async function EditPostBody({ params, searchParams }: Props) {
           top_embed_url: p.top_embed_url ?? "",
           movies: movies.flatMap((m) => (m.movies ? [{ id: m.movies.id, label: `${m.movies.title} (${m.movies.year})`, slug: m.movies.slug, detail: m.movies.status === "published" ? undefined : m.movies.status }] : [])),
           people: people.flatMap((r) => (r.people ? [{ id: r.people.id, label: r.people.name, slug: r.people.slug, detail: r.people.status === "published" ? undefined : r.people.status }] : [])),
+          mood_ids: moodIds,
           verdict_md: p.verdict_md ?? "",
           where_to_watch_note: p.where_to_watch_note ?? "",
           cover: mediaItem(p.cover),

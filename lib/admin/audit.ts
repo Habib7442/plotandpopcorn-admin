@@ -10,6 +10,8 @@ const DIRECT: Record<string, string> = {
   categories: "/admin/settings/categories/",
   platforms: "/admin/settings/platforms/",
   ott_releases: "/admin/ott/",
+  moods: "/admin/moods/",
+  songs: "/admin/songs/",
 };
 
 // Child rows link to their parent, using the parent id stored in the diff.
@@ -22,6 +24,8 @@ const PARENT: Record<string, [string, string, string?]> = {
   availability: ["movie_id", "/admin/movies/"],
   box_office_entries: ["movie_id", "/admin/movies/", "/box-office"],
   reviews: ["movie_id", "/admin/movies/", "/reviews"],
+  mood_items: ["mood_id", "/admin/moods/"],
+  post_moods: ["post_id", "/admin/posts/"],
 };
 
 export const ENTITY_LABEL: Record<string, string> = {
@@ -49,6 +53,12 @@ export const ENTITY_LABEL: Record<string, string> = {
   ott_releases: "OTT release",
   editions: "Edition",
   edition_items: "Edition pick",
+  moods: "Mood",
+  mood_items: "Mood pick",
+  post_moods: "Post mood tag",
+  songs: "Song",
+  chart_entries: "Chart position",
+  homepage_slots: "Homepage slot",
 };
 
 type Diff = Record<string, unknown> | null;

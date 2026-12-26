@@ -27,7 +27,7 @@ import {
 // built; screens with phase > 0 render a "Coming in Phase N" page until then.
 
 /** Screens up to this phase are built; later ones show a "P2"… badge. */
-export const BUILT_PHASE = 2;
+export const BUILT_PHASE = 3;
 
 export type NavItem = {
   label: string;

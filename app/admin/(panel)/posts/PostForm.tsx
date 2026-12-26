@@ -35,6 +35,7 @@ export type PostValues = {
   top_embed_url: string;
   movies: PickerItem[];
   people: PickerItem[];
+  mood_ids: string[];
   verdict_md: string;
   where_to_watch_note: string;
   cover: PickerItem | null;
@@ -83,6 +84,7 @@ export function PostForm({
   categories,
   languages,
   allowlist,
+  moods,
   initialState,
   revisions,
   previewCount,
@@ -92,6 +94,7 @@ export function PostForm({
   categories: { id: string; name: string; min_words: number; requires_movie: boolean }[];
   languages: string[];
   allowlist: string[];
+  moods: { id: string; name: string; status: string }[];
   initialState?: FormState;
   revisions: Revision[];
   previewCount: number;
@@ -221,6 +224,23 @@ export function PostForm({
           hint="The first movie is the primary one."
         />
         <LinkedPicker label="Linked people" prefix="post_people" field="person_id" search={searchPeople} initial={initial.people} error={e.post_people} />
+        {moods.length > 0 && (
+          <fieldset aria-describedby="mood_ids-hint">
+            <legend className="text-sm font-medium">Mood tags</legend>
+            <p id="mood_ids-hint" className="mt-1 text-xs text-muted-foreground">
+              Optional. The post shows on these mood pages under related reading.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+              {moods.map((m) => (
+                <label key={m.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="mood_ids" value={m.id} defaultChecked={initial.mood_ids.includes(m.id)} className="size-4 rounded border-input accent-primary" />
+                  {m.name}
+                  {m.status !== "published" && <span className="text-xs text-muted-foreground">({m.status})</span>}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </Section>
 
       <Section id="verdict" title={'4. Verdict box ("Should you watch?")'}>
