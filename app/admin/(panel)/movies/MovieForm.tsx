@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { idle, type FormState } from "@/lib/form";
-import { SelectField, TextAreaField, TextField } from "@/components/admin/Field";
+import { CheckboxField, SelectField, TextAreaField, TextField } from "@/components/admin/Field";
 import { CheckboxGroup, DateField, Section } from "@/components/admin/editor/EditorBits";
 import { useEditorForm } from "@/components/admin/editor/useEditorForm";
 import { ChecklistDialog } from "@/components/admin/editor/ChecklistDialog";
@@ -235,6 +235,18 @@ export function MovieForm({
           <TextField label={LABELS.tmdb_id} name="tmdb_id" inputMode="numeric" defaultValue={initial.tmdb_id} error={e.tmdb_id} />
         </div>
       </Section>
+
+      {live && (
+        <div className="rounded-lg border bg-muted/30 px-4 py-3">
+          <CheckboxField
+            // Remounts unticked after each successful save, so the next save doesn't bump the date again.
+            key={state.status === "success" ? String(state.at) : "material"}
+            label="Material update"
+            name="material_update"
+            hint='Tick when this update changes facts readers rely on (release date, cast, where to watch). The public "Updated" date then changes. Leave it off for typo fixes.'
+          />
+        </div>
+      )}
 
       <EditorActions status={initial.status} isNew={!initial.id} pending={pending} />
       <ChecklistDialog state={state} pending={pending} />

@@ -14,6 +14,7 @@ async function SiteSettingsBody() {
   const supabase = await createClient();
   const s = must(await supabase.from("site_settings").select("*").maybeSingle(), "the site settings");
   if (!s) throw new Error("Couldn't load the site settings");
+  const social = (s.social_links ?? {}) as Record<string, string>;
   return (
     <SiteSettingsForm
       initial={{
@@ -26,6 +27,10 @@ async function SiteSettingsBody() {
         embed_allowlist: (s.embed_allowlist ?? []).join(", "),
         require_cover_or_embed: s.require_cover_or_embed,
         takedown_email: s.takedown_email ?? "",
+        social_instagram: social.instagram ?? "",
+        social_youtube: social.youtube ?? "",
+        social_x: social.x ?? "",
+        social_facebook: social.facebook ?? "",
       }}
     />
   );

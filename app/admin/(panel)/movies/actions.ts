@@ -375,6 +375,8 @@ export async function saveMovie(_prev: FormState, formData: FormData): Promise<F
     canonical_url: data.canonical_url,
     schema_type: data.schema_type,
     noindex: data.noindex,
+    // "Material update" on a live movie moves the public dateModified.
+    ...(intent === "update" && formData.get("material_update") === "on" ? { content_updated_at: new Date().toISOString() } : {}),
   };
 
   // ---- Save: fields first (status unchanged), then child rows, then status --

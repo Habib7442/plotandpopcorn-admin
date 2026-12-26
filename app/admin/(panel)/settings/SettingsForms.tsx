@@ -23,6 +23,10 @@ const SITE_LABELS = {
   embed_allowlist: "Embed domain allowlist",
   require_cover_or_embed: "Require a cover image or top embed to publish",
   takedown_email: "Contact email for takedowns",
+  social_instagram: "Instagram",
+  social_youtube: "YouTube",
+  social_x: "X (Twitter)",
+  social_facebook: "Facebook",
 };
 
 export type SiteValues = {
@@ -35,6 +39,10 @@ export type SiteValues = {
   embed_allowlist: string;
   require_cover_or_embed: boolean;
   takedown_email: string;
+  social_instagram: string;
+  social_youtube: string;
+  social_x: string;
+  social_facebook: string;
 };
 
 export function SiteSettingsForm({ initial }: { initial: SiteValues }) {
@@ -76,6 +84,14 @@ export function SiteSettingsForm({ initial }: { initial: SiteValues }) {
         <div className="sm:col-span-2">
           <CheckboxField label={SITE_LABELS.require_cover_or_embed} name="require_cover_or_embed" defaultChecked={initial.require_cover_or_embed} error={e.require_cover_or_embed} />
         </div>
+        <fieldset className="grid gap-5 sm:col-span-2 sm:grid-cols-2">
+          <legend className="mb-1 text-sm font-medium">Social profiles</legend>
+          <p className="-mt-3 text-xs text-muted-foreground sm:col-span-2">Shown in the public footer and given to Google. Leave a field empty to hide it.</p>
+          <TextField label={SITE_LABELS.social_instagram} name="social_instagram" type="url" inputMode="url" placeholder="https://www.instagram.com/…" defaultValue={v.social_instagram} error={e.social_instagram} />
+          <TextField label={SITE_LABELS.social_youtube} name="social_youtube" type="url" inputMode="url" placeholder="https://www.youtube.com/@…" defaultValue={v.social_youtube} error={e.social_youtube} />
+          <TextField label={SITE_LABELS.social_x} name="social_x" type="url" inputMode="url" placeholder="https://x.com/…" defaultValue={v.social_x} error={e.social_x} />
+          <TextField label={SITE_LABELS.social_facebook} name="social_facebook" type="url" inputMode="url" placeholder="https://www.facebook.com/…" defaultValue={v.social_facebook} error={e.social_facebook} />
+        </fieldset>
         <div className="text-sm text-muted-foreground sm:col-span-2">
           <p>Timezone: Asia/Kolkata (IST), fixed.</p>
           <p>

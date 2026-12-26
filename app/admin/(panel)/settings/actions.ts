@@ -19,7 +19,35 @@ const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{
 // Site settings (PRD 8.21)
 // ---------------------------------------------------------------------------
 
-const SITE_FIELDS = ["site_name", "tagline", "site_url", "default_author_name", "default_ai_note", "embed_allowlist", "takedown_email"];
+// Social profile links (public footer and Organization sameAs). Each must be an
+// https link on that network's own domain; empty removes it from the site.
+const SOCIAL = {
+  instagram: ["instagram.com"],
+  youtube: ["youtube.com"],
+  x: ["x.com", "twitter.com"],
+  facebook: ["facebook.com"],
+} as const;
+type SocialKey = keyof typeof SOCIAL;
+const SOCIAL_KEYS = Object.keys(SOCIAL) as SocialKey[];
+const socialField = (k: SocialKey) => `social_${k}`;
+
+function readSocial(formData: FormData, errors: Record<string, string>): Record<SocialKey, string> {
+  const out = {} as Record<SocialKey, string>;
+  for (const k of SOCIAL_KEYS) {
+    const raw = String(formData.get(socialField(k)) ?? "").trim();
+    out[k] = raw;
+    if (!raw) continue;
+    let host = "";
+    try {
+      const u = new URL(raw);
+      if (u.protocol === "https:") host = u.hostname.toLowerCase().replace(/^(www|m)\./, "");
+    } catch {}
+    if (!host || !SOCIAL[k].some((d) => host === d)) errors[socialField(k)] = `Use an https link on ${SOCIAL[k][0]}`;
+  }
+  return out;
+}
+
+const SITE_FIELDS = ["site_name", "tagline", "site_url", "default_author_name", "default_ai_note", "embed_allowlist", "takedown_email", ...SOCIAL_KEYS.map(socialField)];
 
 const siteSchema = z.object({
   site_name: z.string().trim().min(2, "Use at least 2 characters").max(80, "Use at most 80 characters"),
@@ -49,12 +77,13 @@ export async function saveSiteSettings(_prev: FormState, formData: FormData): Pr
   if (badDomain) errors.embed_allowlist = `"${badDomain}" isn't a domain like youtube.com`;
   const languages = formData.getAll("enabled_languages").map(String).filter((l) => ["en", "hi"].includes(l));
   if (!languages.includes("en")) errors.enabled_languages = "English must stay enabled";
+  const social_links = readSocial(formData, errors);
   if (!parsed.success || Object.keys(errors).length) return { status: "error", message: "Please fix the errors below.", fieldErrors: errors, values };
 
   const supabase = await createClient();
   const { data: updated, error } = await supabase
     .from("site_settings")
-    .update({ ...parsed.data, embed_allowlist: domains, enabled_languages: languages, require_cover_or_embed: formData.get("require_cover_or_embed") === "on" })
+    .update({ ...parsed.data, social_links, embed_allowlist: domains, enabled_languages: languages, require_cover_or_embed: formData.get("require_cover_or_embed") === "on" })
     .eq("id", true)
     .select("id")
     .maybeSingle();
